@@ -22,6 +22,7 @@ export default function HomeScreen() {
   const router = useRouter();
   const { colors, isDark, toggleTheme } = useTheme();
   const {
+    engineMode,
     capabilities,
     apiOnline,
     history,
@@ -43,9 +44,9 @@ export default function HomeScreen() {
     setRefreshing(false);
   };
 
-  const categories = capabilities?.categories ?? [];
+  const categories = capabilities.categories;
   const popular = useMemo(() => {
-    const items = capabilities?.popular ?? [];
+    const items = capabilities.popular;
     if (!query.trim()) return items;
     const q = query.trim().toLowerCase();
     return items.filter(
@@ -64,6 +65,9 @@ export default function HomeScreen() {
     router.push("/(tabs)/convert");
   };
 
+  const badgeLabel = engineMode === "local" ? "On-Device" : apiOnline ? "Cloud Live" : "Offline";
+  const badgeColor = engineMode === "local" || apiOnline ? "#00C2A8" : "#EF4444";
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={["top"]}>
       <ScrollView
@@ -75,29 +79,21 @@ export default function HomeScreen() {
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <ConvertXLogo />
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-            <View
+            <TouchableOpacity
+              onPress={() => router.push("/(tabs)/settings")}
               style={{
                 flexDirection: "row",
                 alignItems: "center",
                 gap: 5,
-                backgroundColor: apiOnline ? "#00C2A81F" : "#EF44441F",
+                backgroundColor: `${badgeColor}1F`,
                 paddingHorizontal: 10,
                 paddingVertical: 5,
                 borderRadius: 99,
               }}
             >
-              <View
-                style={{
-                  width: 7,
-                  height: 7,
-                  borderRadius: 99,
-                  backgroundColor: apiOnline ? "#00C2A8" : "#EF4444",
-                }}
-              />
-              <Text style={{ fontSize: 11, fontWeight: "700", color: apiOnline ? "#00C2A8" : "#EF4444" }}>
-                {apiOnline ? "Live" : "Offline"}
-              </Text>
-            </View>
+              <View style={{ width: 7, height: 7, borderRadius: 99, backgroundColor: badgeColor }} />
+              <Text style={{ fontSize: 11, fontWeight: "700", color: badgeColor }}>{badgeLabel}</Text>
+            </TouchableOpacity>
             <TouchableOpacity
               onPress={toggleTheme}
               style={{
@@ -134,7 +130,7 @@ export default function HomeScreen() {
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="Search formats (e.g. PDF to DOCX, HEIC, MP4)..."
+            placeholder="Search formats (JPG, WebP, XLSX, JSON, MD)..."
             placeholderTextColor={colors.muted}
             style={{ flex: 1, color: colors.text, fontSize: 14 }}
           />
@@ -167,13 +163,13 @@ export default function HomeScreen() {
           >
             <View style={{ flex: 1, gap: 6, paddingRight: 12 }}>
               <Text style={{ color: "#E0E7FF", fontSize: 12, fontWeight: "700", letterSpacing: 0.8 }}>
-                UNIVERSAL CONVERTER
+                {engineMode === "local" ? "24/7 OFFLINE CONVERTER" : "UNIVERSAL CONVERTER"}
               </Text>
               <Text style={{ color: "#FFFFFF", fontSize: 22, fontWeight: "800", lineHeight: 28 }}>
-                Drop any file.{"\n"}Convert instantly.
+                Pick any file.{"\n"}Convert on device.
               </Text>
               <Text style={{ color: "#E0E7FF", fontSize: 13 }}>
-                Documents, images, video, audio, archives & PDF tools.
+                Images, spreadsheets, Markdown, data, ZIP &amp; QR codes — zero internet required.
               </Text>
               <View
                 style={{
@@ -189,20 +185,20 @@ export default function HomeScreen() {
                 }}
               >
                 <Feather name="upload-cloud" size={16} color="#FFFFFF" />
-                <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 13 }}>Upload File</Text>
+                <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 13 }}>Pick File</Text>
               </View>
             </View>
             <View
               style={{
-                width: 68,
-                height: 68,
+                width: 64,
+                height: 64,
                 borderRadius: 20,
                 backgroundColor: "rgba(255,255,255,0.18)",
                 alignItems: "center",
                 justifyContent: "center",
               }}
             >
-              <Feather name="plus" size={34} color="#FFFFFF" />
+              <Feather name="plus" size={32} color="#FFFFFF" />
             </View>
           </LinearGradient>
         </TouchableOpacity>
@@ -248,15 +244,17 @@ export default function HomeScreen() {
               <Text style={{ fontSize: 13, fontWeight: "600", color: colors.primary }}>All Tools →</Text>
             </TouchableOpacity>
           </View>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 12 }}>
             {categories.map((cat) => (
               <TouchableOpacity
                 key={cat.id}
                 onPress={() =>
-                  cat.id === "other" ? router.push("/(tabs)/tools") : router.push("/(tabs)/convert")
+                  cat.id === "other" || cat.id === "archive"
+                    ? router.push("/(tabs)/tools")
+                    : router.push("/(tabs)/convert")
                 }
                 style={{
-                  width: "48%",
+                  width: "48.2%",
                   backgroundColor: colors.card,
                   borderRadius: 18,
                   borderWidth: 1,
@@ -363,7 +361,7 @@ export default function HomeScreen() {
               <Feather name="inbox" size={24} color={colors.muted} />
               <Text style={{ color: colors.text, fontWeight: "600", fontSize: 14 }}>No conversions yet</Text>
               <Text style={{ color: colors.muted, fontSize: 12, textAlign: "center" }}>
-                Upload any document, image, video, audio, or archive to get started.
+                Pick an image, spreadsheet, Markdown, JSON, CSV, or XML file to convert offline instantly.
               </Text>
             </View>
           ) : (

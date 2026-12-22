@@ -18,29 +18,30 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useConversion } from "@/context/ConversionContext";
 import { useTheme } from "@/context/ThemeContext";
 import { runSpecialTool, uploadFile } from "@/services/api";
+import { runLocalToolJob } from "@/services/localConverters";
 import { SpecialTool } from "@/types/api";
 
 export default function ToolsScreen() {
   const router = useRouter();
   const { colors } = useTheme();
-  const { capabilities, setActiveJob } = useConversion();
+  const { engineMode, capabilities, setActiveJob, refreshHistory } = useConversion();
 
   const [selectedTool, setSelectedTool] = useState<SpecialTool | null>(null);
   const [textInput, setTextInput] = useState("");
-  const [extraOption, setExtraOption] = useState("png");
-  const [pickedNames, setPickedNames] = useState<string[]>([]);
-  const [uploadedIds, setUploadedIds] = useState<string[]>([]);
+  const [extraOption, setExtraOption] = useState("svg");
+  const [pickedFiles, setPickedFiles] = useState<Array<{ uri: string; name: string; uploadedId?: string }>>([]);
   const [busy, setBusy] = useState(false);
 
-  const tools = capabilities?.tools ?? [];
+  const tools = capabilities.tools;
 
   const openTool = (tool: SpecialTool) => {
     setSelectedTool(tool);
     setTextInput("");
-    setExtraOption(tool.id === "archive_create" ? "zip" : "png");
-    setPickedNames([]);
-    setUploadedIds([]);
+    setExtraOption(tool.id === "archive_create" ? "zip" : tool.id === "qr_generate" ? "svg" : "png");
+    setPickedFiles([]);
   };
+
+  const needsTextOnly = (id?: string) => id === "qr_generate" || id === "text_to_pdf";
 
   const handlePickToolFiles = async () => {
     if (!selectedTool) return;
@@ -52,23 +53,24 @@ export default function ToolsScreen() {
         copyToCacheDirectory: true,
       });
       if (res.canceled || !res.assets) return;
-      const ids: string[] = [];
-      const names: string[] = [];
+      const next: Array<{ uri: string; name: string; uploadedId?: string }> = [];
       for (const asset of res.assets) {
-        const up = await uploadFile({
-          uri: asset.uri,
-          name: asset.name,
-          size: asset.size,
-          mimeType: asset.mimeType,
-          webFile: (asset as unknown as { file?: File }).file,
-        });
-        ids.push(up.id);
-        names.push(up.original_filename);
+        if (engineMode === "local") {
+          next.push({ uri: asset.uri, name: asset.name });
+        } else {
+          const up = await uploadFile({
+            uri: asset.uri,
+            name: asset.name,
+            size: asset.size,
+            mimeType: asset.mimeType,
+            webFile: (asset as unknown as { file?: File }).file,
+          });
+          next.push({ uri: asset.uri, name: up.original_filename, uploadedId: up.id });
+        }
       }
-      setUploadedIds((prev) => [...prev, ...ids]);
-      setPickedNames((prev) => [...prev, ...names]);
+      setPickedFiles((prev) => [...prev, ...next]);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Upload failed";
+      const msg = err instanceof Error ? err.message : "Could not load file";
       if (Platform.OS !== "web") Alert.alert("Error", msg);
     } finally {
       setBusy(false);
@@ -80,7 +82,7 @@ export default function ToolsScreen() {
     setBusy(true);
     try {
       const options: Record<string, unknown> = {};
-      if (selectedTool.id === "qr_generate") {
+      if (selectedTool.id === "qr_generate" || selectedTool.id === "text_to_pdf") {
         options.content = textInput;
         options.target_format = extraOption;
       } else if (selectedTool.id === "pdf_protect" || selectedTool.id === "pdf_unlock") {
@@ -92,16 +94,30 @@ export default function ToolsScreen() {
       } else if (selectedTool.id === "archive_create") {
         options.target_format = extraOption;
         options.archive_name = textInput || "convertx_bundle";
+      } else if (selectedTool.id === "image_compress") {
+        options.quality = Number(textInput) || 60;
       }
 
-      const job = await runSpecialTool({
-        tool_id: selectedTool.id,
-        file_ids: uploadedIds,
-        options,
-      });
-      setSelectedTool(null);
-      setActiveJob(job);
-      router.push("/progress");
+      if (engineMode === "local") {
+        const job = await runLocalToolJob(
+          selectedTool.id,
+          pickedFiles.map((f) => ({ uri: f.uri, name: f.name })),
+          options
+        );
+        setSelectedTool(null);
+        setActiveJob(job);
+        await refreshHistory();
+        router.push("/result");
+      } else {
+        const job = await runSpecialTool({
+          tool_id: selectedTool.id,
+          file_ids: pickedFiles.map((f) => f.uploadedId!).filter(Boolean),
+          options,
+        });
+        setSelectedTool(null);
+        setActiveJob(job);
+        router.push("/progress");
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Tool execution failed";
       if (Platform.OS !== "web") Alert.alert("Tool Error", msg);
@@ -111,23 +127,29 @@ export default function ToolsScreen() {
     }
   };
 
+  const canRun = needsTextOnly(selectedTool?.id)
+    ? textInput.trim().length > 0
+    : pickedFiles.length > 0;
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={["top"]}>
       <ScrollView contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: 40 }}>
         <View style={{ gap: 4 }}>
           <Text style={{ fontSize: 24, fontWeight: "800", color: colors.text }}>Utility Tools</Text>
           <Text style={{ fontSize: 13, color: colors.muted }}>
-            PDF suite, archive packer, QR code generator & media compressors
+            {engineMode === "local"
+              ? "Offline on-device suite — Images→PDF, Compress, QR SVG, ZIP & Markdown→PDF"
+              : "Full cloud PDF suite, archive packer, QR generator & media compressors"}
           </Text>
         </View>
 
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 12 }}>
           {tools.map((tool) => (
             <TouchableOpacity
               key={tool.id}
               onPress={() => openTool(tool)}
               style={{
-                width: "48%",
+                width: "48.2%",
                 backgroundColor: colors.card,
                 borderRadius: 18,
                 borderWidth: 1,
@@ -179,7 +201,7 @@ export default function ToolsScreen() {
             </View>
             <Text style={{ fontSize: 13, color: colors.muted }}>{selectedTool?.description}</Text>
 
-            {selectedTool && selectedTool.id !== "qr_generate" ? (
+            {selectedTool && !needsTextOnly(selectedTool.id) ? (
               <TouchableOpacity
                 onPress={handlePickToolFiles}
                 disabled={busy}
@@ -195,55 +217,87 @@ export default function ToolsScreen() {
               >
                 <Feather name="upload" size={20} color={colors.primary} />
                 <Text style={{ color: colors.text, fontWeight: "600", fontSize: 13 }}>
-                  {pickedNames.length > 0
-                    ? `${pickedNames.length} file(s) selected — tap to add more`
+                  {pickedFiles.length > 0
+                    ? `${pickedFiles.length} file(s) selected — tap to add more`
                     : selectedTool.multiple
                       ? "Select multiple files"
                       : "Select file"}
                 </Text>
-                {pickedNames.length > 0 ? (
+                {pickedFiles.length > 0 ? (
                   <Text style={{ color: colors.muted, fontSize: 11 }} numberOfLines={2}>
-                    {pickedNames.join(", ")}
+                    {pickedFiles.map((f) => f.name).join(", ")}
                   </Text>
                 ) : null}
               </TouchableOpacity>
             ) : null}
 
             {selectedTool?.id === "qr_generate" ? (
-              <>
-                <TextInput
-                  value={textInput}
-                  onChangeText={setTextInput}
-                  placeholder="Enter URL or text to encode..."
-                  placeholderTextColor={colors.muted}
-                  style={{
-                    backgroundColor: colors.elevated,
-                    borderRadius: 12,
-                    padding: 12,
-                    color: colors.text,
-                    fontSize: 14,
-                  }}
-                />
-                <View style={{ flexDirection: "row", gap: 8 }}>
-                  {["png", "jpg", "svg"].map((fmt) => (
-                    <TouchableOpacity
-                      key={fmt}
-                      onPress={() => setExtraOption(fmt)}
-                      style={{
-                        flex: 1,
-                        paddingVertical: 10,
-                        borderRadius: 10,
-                        backgroundColor: extraOption === fmt ? colors.primary : colors.elevated,
-                        alignItems: "center",
-                      }}
-                    >
-                      <Text style={{ color: extraOption === fmt ? "#FFF" : colors.text, fontWeight: "700" }}>
-                        {fmt.toUpperCase()}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </>
+              <TextInput
+                value={textInput}
+                onChangeText={setTextInput}
+                placeholder="Enter URL or text to encode..."
+                placeholderTextColor={colors.muted}
+                style={{
+                  backgroundColor: colors.elevated,
+                  borderRadius: 12,
+                  padding: 12,
+                  color: colors.text,
+                  fontSize: 14,
+                }}
+              />
+            ) : null}
+
+            {selectedTool?.id === "text_to_pdf" ? (
+              <TextInput
+                value={textInput}
+                onChangeText={setTextInput}
+                multiline
+                numberOfLines={6}
+                textAlignVertical="top"
+                placeholder={"# My Notes\n\nWrite Markdown or plain text here..."}
+                placeholderTextColor={colors.muted}
+                style={{
+                  backgroundColor: colors.elevated,
+                  borderRadius: 12,
+                  padding: 12,
+                  color: colors.text,
+                  fontSize: 13,
+                  minHeight: 120,
+                }}
+              />
+            ) : null}
+
+            {selectedTool?.id === "image_compress" ? (
+              <TextInput
+                value={textInput}
+                onChangeText={setTextInput}
+                keyboardType="numeric"
+                placeholder="Quality 15 – 100 (default 60)"
+                placeholderTextColor={colors.muted}
+                style={{
+                  backgroundColor: colors.elevated,
+                  borderRadius: 12,
+                  padding: 12,
+                  color: colors.text,
+                  fontSize: 14,
+                }}
+              />
+            ) : null}
+
+            {selectedTool?.id === "archive_create" ? (
+              <TextInput
+                value={textInput}
+                onChangeText={setTextInput}
+                placeholder="Archive name (e.g. my_files)"
+                placeholderTextColor={colors.muted}
+                style={{
+                  backgroundColor: colors.elevated,
+                  borderRadius: 12,
+                  padding: 12,
+                  color: colors.text,
+                  fontSize: 14,
+                }}
+              />
             ) : null}
 
             {selectedTool?.id === "pdf_protect" || selectedTool?.id === "pdf_unlock" ? (
@@ -267,7 +321,7 @@ export default function ToolsScreen() {
               <TextInput
                 value={textInput}
                 onChangeText={setTextInput}
-                placeholder="Page range (e.g. 1-3, 5) — blank splits all to ZIP"
+                placeholder="Page range (e.g. 1-3, 5)"
                 placeholderTextColor={colors.muted}
                 style={{
                   backgroundColor: colors.elevated,
@@ -279,73 +333,11 @@ export default function ToolsScreen() {
               />
             ) : null}
 
-            {selectedTool?.id === "pdf_to_images" ? (
-              <View style={{ flexDirection: "row", gap: 8 }}>
-                {["png", "jpg"].map((fmt) => (
-                  <TouchableOpacity
-                    key={fmt}
-                    onPress={() => setExtraOption(fmt)}
-                    style={{
-                      flex: 1,
-                      paddingVertical: 10,
-                      borderRadius: 10,
-                      backgroundColor: extraOption === fmt ? colors.primary : colors.elevated,
-                      alignItems: "center",
-                    }}
-                  >
-                    <Text style={{ color: extraOption === fmt ? "#FFF" : colors.text, fontWeight: "700" }}>
-                      {fmt.toUpperCase()}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            ) : null}
-
-            {selectedTool?.id === "archive_create" ? (
-              <>
-                <TextInput
-                  value={textInput}
-                  onChangeText={setTextInput}
-                  placeholder="Archive name (e.g. my_files)"
-                  placeholderTextColor={colors.muted}
-                  style={{
-                    backgroundColor: colors.elevated,
-                    borderRadius: 12,
-                    padding: 12,
-                    color: colors.text,
-                    fontSize: 14,
-                  }}
-                />
-                <View style={{ flexDirection: "row", gap: 8 }}>
-                  {["zip", "7z", "tar.gz"].map((fmt) => (
-                    <TouchableOpacity
-                      key={fmt}
-                      onPress={() => setExtraOption(fmt)}
-                      style={{
-                        flex: 1,
-                        paddingVertical: 10,
-                        borderRadius: 10,
-                        backgroundColor: extraOption === fmt ? colors.primary : colors.elevated,
-                        alignItems: "center",
-                      }}
-                    >
-                      <Text style={{ color: extraOption === fmt ? "#FFF" : colors.text, fontWeight: "700" }}>
-                        {fmt.toUpperCase()}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </>
-            ) : null}
-
             <TouchableOpacity
               onPress={handleRunTool}
-              disabled={busy || (selectedTool?.id !== "qr_generate" && uploadedIds.length === 0)}
+              disabled={busy || !canRun}
               style={{
-                backgroundColor:
-                  busy || (selectedTool?.id !== "qr_generate" && uploadedIds.length === 0)
-                    ? colors.elevated
-                    : colors.primary,
+                backgroundColor: busy || !canRun ? colors.elevated : colors.primary,
                 borderRadius: 14,
                 paddingVertical: 14,
                 alignItems: "center",
@@ -354,7 +346,9 @@ export default function ToolsScreen() {
               {busy ? (
                 <ActivityIndicator color="#FFFFFF" />
               ) : (
-                <Text style={{ color: "#FFFFFF", fontSize: 15, fontWeight: "700" }}>Run Tool</Text>
+                <Text style={{ color: canRun ? "#FFFFFF" : colors.muted, fontSize: 15, fontWeight: "700" }}>
+                  Run Tool
+                </Text>
               )}
             </TouchableOpacity>
           </View>

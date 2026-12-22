@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 
-import { createGuestSession, getAuthToken, getCurrentUser, setAuthToken } from "@/services/api";
+import { getDeviceId } from "@/services/api";
 import { UserProfile } from "@/types/api";
 
 interface AuthContextValue {
@@ -17,46 +17,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const refreshUser = async () => {
+  const initLocalIdentity = async () => {
     try {
-      const token = await getAuthToken();
-      if (!token) {
-        const session = await createGuestSession();
-        setUser(session.user);
-      } else {
-        const me = await getCurrentUser();
-        setUser(me);
-      }
+      const id = await getDeviceId();
+      setUser({ id, email: null, is_guest: true, provider: "on-device", role: "local" });
     } catch {
-      // Backend might be unreachable on initial boot; allow graceful offline/retry state
-      setUser({ id: "offline_guest", is_guest: true, provider: "guest", role: "guest" });
+      setUser({ id: "local_device", email: null, is_guest: true, provider: "on-device", role: "local" });
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    refreshUser();
+    initLocalIdentity();
   }, []);
 
-  const signInAsGuest = async () => {
-    setLoading(true);
-    try {
-      const session = await createGuestSession();
-      setUser(session.user);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const signOut = async () => {
-    await setAuthToken(null);
-    setUser(null);
-    await signInAsGuest();
-  };
-
   return (
-    <AuthContext.Provider value={{ user, loading, signInAsGuest, signOut, refreshUser }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        loading,
+        signInAsGuest: initLocalIdentity,
+        signOut: initLocalIdentity,
+        refreshUser: initLocalIdentity,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

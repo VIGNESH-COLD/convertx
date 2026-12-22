@@ -16,6 +16,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { FormatBadge } from "@/components/Brand";
 import { FilePreviewer } from "@/components/FilePreviewer";
+import { validateAndRegisterLocalFile } from "@/core/fileValidation";
 import { useConversion } from "@/context/ConversionContext";
 import { useTheme } from "@/context/ThemeContext";
 import { deleteUploadedFile, uploadFile } from "@/services/api";
@@ -26,6 +27,7 @@ export default function ConvertScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const {
+    engineMode,
     selectedFiles,
     addSelectedFiles,
     removeSelectedFile,
@@ -43,19 +45,26 @@ export default function ConvertScreen() {
     if (!picked.length) return;
     setUploading(true);
     setError(null);
-    const uploaded = [];
+    const registered = [];
     try {
       for (let i = 0; i < picked.length; i++) {
         const f = picked[i];
-        setUploadStatus(`Uploading & validating ${f.name} (${i + 1}/${picked.length})...`);
-        const meta = await uploadFile(f);
-        uploaded.push(meta);
+        setUploadStatus(
+          engineMode === "local"
+            ? `Inspecting ${f.name} on device (${i + 1}/${picked.length})...`
+            : `Uploading & validating ${f.name} (${i + 1}/${picked.length})...`
+        );
+        const meta =
+          engineMode === "local"
+            ? await validateAndRegisterLocalFile(f)
+            : await uploadFile(f);
+        registered.push(meta);
       }
-      addSelectedFiles(uploaded);
+      addSelectedFiles(registered);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Failed to upload file.";
+      const msg = err instanceof Error ? err.message : "Failed to load file.";
       setError(msg);
-      if (Platform.OS !== "web") Alert.alert("Upload Error", msg);
+      if (Platform.OS !== "web") Alert.alert("File Error", msg);
     } finally {
       setUploading(false);
       setUploadStatus("");
@@ -86,29 +95,31 @@ export default function ConvertScreen() {
   const handlePickMedia = async () => {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.All,
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsMultipleSelection: true,
         quality: 1,
       });
       if (result.canceled || !result.assets) return;
       const picked: PickedLocalFile[] = result.assets.map((asset, i) => ({
         uri: asset.uri,
-        name: asset.fileName || `media_${Date.now()}_${i}.${asset.type === "video" ? "mp4" : "jpg"}`,
+        name: asset.fileName || `photo_${Date.now()}_${i}.jpg`,
         size: asset.fileSize,
         mimeType: asset.mimeType,
       }));
       await ingestPickedFiles(picked);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not open media library.");
+      setError(err instanceof Error ? err.message : "Could not open photo library.");
     }
   };
 
   const handleRemove = async (fileId: string) => {
     removeSelectedFile(fileId);
-    try {
-      await deleteUploadedFile(fileId);
-    } catch {
-      // ignore if already deleted
+    if (engineMode === "cloud") {
+      try {
+        await deleteUploadedFile(fileId);
+      } catch {
+        // ignore
+      }
     }
   };
 
@@ -117,9 +128,13 @@ export default function ConvertScreen() {
       <ScrollView contentContainerStyle={{ padding: 20, gap: 18, paddingBottom: 40 }}>
         {/* Header */}
         <View style={{ gap: 4 }}>
-          <Text style={{ fontSize: 24, fontWeight: "800", color: colors.text }}>Upload Files</Text>
+          <Text style={{ fontSize: 24, fontWeight: "800", color: colors.text }}>
+            {engineMode === "local" ? "Pick Files (On-Device)" : "Upload Files (Cloud)"}
+          </Text>
           <Text style={{ fontSize: 13, color: colors.muted }}>
-            Magic-byte format detection • Multi-file batch ready • Max 250 MB per file
+            {engineMode === "local"
+              ? "Works 24/7 offline • Magic-byte check • Files never leave your phone"
+              : "Magic-byte format detection • Multi-file batch ready"}
           </Text>
         </View>
 
@@ -180,13 +195,13 @@ export default function ConvertScreen() {
                   justifyContent: "center",
                 }}
               >
-                <Feather name="upload-cloud" size={28} color={colors.primary} />
+                <Feather name="smartphone" size={28} color={colors.primary} />
               </View>
               <Text style={{ fontSize: 17, fontWeight: "700", color: colors.text }}>
                 Tap to select files
               </Text>
-              <Text style={{ fontSize: 12, color: colors.muted, textAlign: "center" }}>
-                Supports PDF, Word, Excel, PowerPoint, EPUB, JPG, PNG, HEIC, SVG, MP4, MOV, MP3, WAV, ZIP, 7Z, JSON, XML, Markdown & more
+              <Text style={{ fontSize: 12, color: colors.muted, textAlign: "center", lineHeight: 18 }}>
+                Offline ready: JPG, PNG, WebP, HEIC, GIF, BMP, XLSX, CSV, JSON, XML, Markdown, HTML &amp; TXT
               </Text>
             </>
           )}
@@ -211,7 +226,7 @@ export default function ConvertScreen() {
             }}
           >
             <Feather name="folder" size={18} color={colors.primary} />
-            <Text style={{ color: colors.text, fontWeight: "600", fontSize: 13 }}>Files & Cloud</Text>
+            <Text style={{ color: colors.text, fontWeight: "600", fontSize: 13 }}>Files</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={handlePickMedia}
@@ -230,7 +245,7 @@ export default function ConvertScreen() {
             }}
           >
             <Feather name="image" size={18} color={colors.secondary} />
-            <Text style={{ color: colors.text, fontWeight: "600", fontSize: 13 }}>Photos & Video</Text>
+            <Text style={{ color: colors.text, fontWeight: "600", fontSize: 13 }}>Photos</Text>
           </TouchableOpacity>
         </View>
 
@@ -252,7 +267,7 @@ export default function ConvertScreen() {
           </View>
         ) : null}
 
-        {/* Uploaded queue */}
+        {/* Selected queue */}
         {selectedFiles.length > 0 ? (
           <View style={{ gap: 12 }}>
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
@@ -284,8 +299,8 @@ export default function ConvertScreen() {
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                       <FormatBadge format={file.detected_format} category={file.category} size="sm" />
                       <Text style={{ fontSize: 12, color: colors.muted }}>{formatBytes(file.size_bytes)}</Text>
-                      <Text style={{ fontSize: 11, color: colors.secondary }}>
-                        ✓ {file.compatible_targets.length} formats
+                      <Text style={{ fontSize: 11, color: file.compatible_targets.length ? colors.secondary : colors.warning }}>
+                        {file.compatible_targets.length ? `✓ ${file.compatible_targets.length} formats` : "Not in Phase 1"}
                       </Text>
                     </View>
                   </View>

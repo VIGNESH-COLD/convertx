@@ -1,6 +1,8 @@
 import { Feather } from "@expo/vector-icons";
+import * as FileSystem from "expo-file-system";
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, Image, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Image, Platform, ScrollView, Text, View } from "react-native";
+import { SvgXml } from "react-native-svg";
 
 import { useTheme } from "@/context/ThemeContext";
 import { resolveAbsoluteUrl } from "@/services/api";
@@ -18,30 +20,50 @@ export function FilePreviewer({
   height?: number;
 }) {
   const { colors } = useTheme();
+  const fmt = (format || "").toLowerCase();
   const [url, setUrl] = useState<string | null>(localUri || null);
   const [textSnippet, setTextSnippet] = useState<string | null>(null);
+  const [svgXml, setSvgXml] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     let active = true;
-    if (localUri && isPreviewableImage(format)) {
-      setUrl(localUri);
-      return;
-    }
-    if (!previewPath) return;
+    const candidate = localUri || previewPath || "";
+    if (!candidate) return;
+
+    const isLocalFile = candidate.startsWith("file://") || candidate.startsWith("content://") || candidate.startsWith("blob:");
 
     (async () => {
-      const abs = await resolveAbsoluteUrl(previewPath);
+      const targetUrl = isLocalFile ? candidate : await resolveAbsoluteUrl(candidate);
       if (!active) return;
-      setUrl(abs);
-      if (isPreviewableText(format)) {
+      setUrl(targetUrl);
+
+      if (fmt === "svg") {
         setLoading(true);
         try {
-          const res = await fetch(abs);
-          const txt = await res.text();
-          if (active) setTextSnippet(txt.slice(0, 1200));
+          const content =
+            Platform.OS !== "web" && targetUrl.startsWith("file://")
+              ? await FileSystem.readAsStringAsync(targetUrl, { encoding: FileSystem.EncodingType.UTF8 })
+              : await (await fetch(targetUrl)).text();
+          if (active) setSvgXml(content);
         } catch {
-          // ignore preview fetch failures
+          // ignore
+        } finally {
+          if (active) setLoading(false);
+        }
+        return;
+      }
+
+      if (isPreviewableText(fmt)) {
+        setLoading(true);
+        try {
+          const content =
+            Platform.OS !== "web" && targetUrl.startsWith("file://")
+              ? await FileSystem.readAsStringAsync(targetUrl, { encoding: FileSystem.EncodingType.UTF8 })
+              : await (await fetch(targetUrl)).text();
+          if (active) setTextSnippet(content.slice(0, 1400));
+        } catch {
+          // ignore
         } finally {
           if (active) setLoading(false);
         }
@@ -51,9 +73,32 @@ export function FilePreviewer({
     return () => {
       active = false;
     };
-  }, [previewPath, format, localUri]);
+  }, [previewPath, fmt, localUri]);
 
-  if (isPreviewableImage(format) && url) {
+  if (fmt === "svg" && (svgXml || loading)) {
+    return (
+      <View
+        style={{
+          height,
+          borderRadius: 16,
+          backgroundColor: "#FFFFFF",
+          borderWidth: 1,
+          borderColor: colors.border,
+          alignItems: "center",
+          justifyContent: "center",
+          padding: 16,
+        }}
+      >
+        {loading || !svgXml ? (
+          <ActivityIndicator color={colors.primary} />
+        ) : (
+          <SvgXml xml={svgXml} width="85%" height="85%" />
+        )}
+      </View>
+    );
+  }
+
+  if (isPreviewableImage(fmt) && url) {
     return (
       <View
         style={{
@@ -70,7 +115,7 @@ export function FilePreviewer({
     );
   }
 
-  if (isPreviewableText(format) && (loading || textSnippet !== null)) {
+  if (isPreviewableText(fmt) && (loading || textSnippet !== null)) {
     return (
       <View
         style={{
@@ -106,11 +151,12 @@ export function FilePreviewer({
         alignItems: "center",
         justifyContent: "center",
         gap: 6,
+        paddingHorizontal: 16,
       }}
     >
       <Feather name="file" size={28} color={colors.primary} />
-      <Text style={{ color: colors.muted, fontSize: 12 }}>
-        Live preview not embedded for {format.toUpperCase()} — download or open externally
+      <Text style={{ color: colors.muted, fontSize: 12, textAlign: "center" }}>
+        Tap Share or Open to view this {fmt.toUpperCase()} file
       </Text>
     </View>
   );

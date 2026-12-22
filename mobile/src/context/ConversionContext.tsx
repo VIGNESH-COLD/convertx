@@ -1,12 +1,25 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 
+import { LOCAL_CAPABILITIES } from "@/core/capabilities";
 import {
-  addFavorite,
-  getCapabilities,
-  getFavorites,
-  getHistory,
-  removeFavorite,
+  addFavorite as apiAddFavorite,
+  clearHistory as apiClearHistory,
+  deleteHistoryItem as apiDeleteHistoryItem,
+  getCapabilities as apiGetCapabilities,
+  getFavorites as apiGetFavorites,
+  getHistory as apiGetHistory,
+  removeFavorite as apiRemoveFavorite,
 } from "@/services/api";
+import {
+  addLocalFavorite,
+  clearLocalHistory,
+  deleteLocalHistoryItem,
+  listLocalFavorites,
+  listLocalHistory,
+  removeLocalFavorite,
+} from "@/services/localDb";
+import { cleanupStaleTempFiles, deleteLocalOutputFile, ensureLocalDirs } from "@/services/localStorage";
 import {
   CapabilitiesResponse,
   ConversionJob,
@@ -14,8 +27,13 @@ import {
   UploadedFile,
 } from "@/types/api";
 
+export type EngineMode = "local" | "cloud";
+const ENGINE_MODE_KEY = "convertx_engine_mode";
+
 interface ConversionContextValue {
-  capabilities: CapabilitiesResponse | null;
+  engineMode: EngineMode;
+  setEngineMode: (mode: EngineMode) => Promise<void>;
+  capabilities: CapabilitiesResponse;
   apiOnline: boolean;
   selectedFiles: UploadedFile[];
   addSelectedFiles: (files: UploadedFile[]) => void;
@@ -25,6 +43,8 @@ interface ConversionContextValue {
   setActiveJob: (job: ConversionJob | null) => void;
   history: ConversionJob[];
   refreshHistory: (status?: string, q?: string) => Promise<void>;
+  deleteJob: (jobId: string) => Promise<void>;
+  clearAllHistory: () => Promise<void>;
   favorites: FavoriteItem[];
   toggleFavorite: (item: FavoriteItem) => Promise<void>;
   isFavorite: (key: string) => boolean;
@@ -37,8 +57,9 @@ interface ConversionContextValue {
 const ConversionContext = createContext<ConversionContextValue | null>(null);
 
 export function ConversionProvider({ children }: { children: React.ReactNode }) {
-  const [capabilities, setCapabilities] = useState<CapabilitiesResponse | null>(null);
-  const [apiOnline, setApiOnline] = useState(false);
+  const [engineMode, setEngineModeState] = useState<EngineMode>("local");
+  const [capabilities, setCapabilities] = useState<CapabilitiesResponse>(LOCAL_CAPABILITIES);
+  const [apiOnline, setApiOnline] = useState(true);
   const [selectedFiles, setSelectedFiles] = useState<UploadedFile[]>([]);
   const [activeJob, setActiveJob] = useState<ConversionJob | null>(null);
   const [history, setHistory] = useState<ConversionJob[]>([]);
@@ -46,39 +67,78 @@ export function ConversionProvider({ children }: { children: React.ReactNode }) 
   const [presetFilterSource, setPresetFilterSource] = useState<string | null>(null);
   const [presetFilterTarget, setPresetFilterTarget] = useState<string | null>(null);
 
-  const refreshCapabilities = useCallback(async () => {
+  const refreshCapabilities = useCallback(async (modeOverride?: EngineMode) => {
+    const mode = modeOverride ?? engineMode;
+    if (mode === "local") {
+      setCapabilities(LOCAL_CAPABILITIES);
+      setApiOnline(true);
+      return;
+    }
     try {
-      const data = await getCapabilities();
+      const data = await apiGetCapabilities();
       setCapabilities(data);
       setApiOnline(true);
     } catch {
+      // Keep bundled local capabilities so UI is NEVER blank
+      setCapabilities(LOCAL_CAPABILITIES);
       setApiOnline(false);
     }
-  }, []);
+  }, [engineMode]);
 
-  const refreshHistory = useCallback(async (status?: string, q?: string) => {
+  const refreshHistory = useCallback(async (status?: string, q?: string, modeOverride?: EngineMode) => {
+    const mode = modeOverride ?? engineMode;
+    if (mode === "local") {
+      const items = await listLocalHistory(status, q);
+      setHistory(items);
+      return;
+    }
     try {
-      const items = await getHistory({ status, q });
+      const items = await apiGetHistory({ status, q });
       setHistory(items);
     } catch {
-      // ignore if offline
+      const fallback = await listLocalHistory(status, q);
+      setHistory(fallback);
     }
-  }, []);
+  }, [engineMode]);
 
-  const refreshFavorites = useCallback(async () => {
-    try {
-      const items = await getFavorites();
-      setFavorites(items);
-    } catch {
-      // ignore if offline
+  const refreshFavorites = useCallback(async (modeOverride?: EngineMode) => {
+    const mode = modeOverride ?? engineMode;
+    if (mode === "local") {
+      setFavorites(await listLocalFavorites());
+      return;
     }
-  }, []);
+    try {
+      setFavorites(await apiGetFavorites());
+    } catch {
+      setFavorites(await listLocalFavorites());
+    }
+  }, [engineMode]);
 
   useEffect(() => {
-    refreshCapabilities();
-    refreshHistory();
-    refreshFavorites();
-  }, [refreshCapabilities, refreshHistory, refreshFavorites]);
+    (async () => {
+      await ensureLocalDirs();
+      await cleanupStaleTempFiles();
+      const savedMode = (await AsyncStorage.getItem(ENGINE_MODE_KEY)) as EngineMode | null;
+      const mode: EngineMode = savedMode === "cloud" ? "cloud" : "local";
+      setEngineModeState(mode);
+      await Promise.all([
+        refreshCapabilities(mode),
+        refreshHistory(undefined, undefined, mode),
+        refreshFavorites(mode),
+      ]);
+    })();
+  }, []);
+
+  const setEngineMode = async (mode: EngineMode) => {
+    setEngineModeState(mode);
+    await AsyncStorage.setItem(ENGINE_MODE_KEY, mode);
+    setSelectedFiles([]);
+    await Promise.all([
+      refreshCapabilities(mode),
+      refreshHistory(undefined, undefined, mode),
+      refreshFavorites(mode),
+    ]);
+  };
 
   const addSelectedFiles = (files: UploadedFile[]) => {
     setSelectedFiles((prev) => {
@@ -93,22 +153,46 @@ export function ConversionProvider({ children }: { children: React.ReactNode }) 
 
   const clearSelectedFiles = () => setSelectedFiles([]);
 
+  const deleteJob = async (jobId: string) => {
+    if (engineMode === "local") {
+      const outUri = await deleteLocalHistoryItem(jobId);
+      await deleteLocalOutputFile(outUri);
+    } else {
+      await apiDeleteHistoryItem(jobId);
+    }
+    await refreshHistory();
+  };
+
+  const clearAllHistory = async () => {
+    if (engineMode === "local") {
+      const items = await listLocalHistory();
+      for (const item of items) {
+        await deleteLocalOutputFile(item.download_url);
+      }
+      await clearLocalHistory();
+    } else {
+      await apiClearHistory();
+    }
+    await refreshHistory();
+  };
+
   const isFavorite = (key: string) => favorites.some((f) => f.favorite_key === key);
 
   const toggleFavorite = async (item: FavoriteItem) => {
-    if (isFavorite(item.favorite_key)) {
+    const currentlyFav = isFavorite(item.favorite_key);
+    if (currentlyFav) {
       setFavorites((prev) => prev.filter((f) => f.favorite_key !== item.favorite_key));
-      try {
-        await removeFavorite(item.favorite_key);
-      } catch {
-        refreshFavorites();
+      if (engineMode === "local") {
+        await removeLocalFavorite(item.favorite_key);
+      } else {
+        await apiRemoveFavorite(item.favorite_key).catch(() => {});
       }
     } else {
       setFavorites((prev) => [item, ...prev]);
-      try {
-        await addFavorite(item);
-      } catch {
-        refreshFavorites();
+      if (engineMode === "local") {
+        await addLocalFavorite(item);
+      } else {
+        await apiAddFavorite(item).catch(() => {});
       }
     }
   };
@@ -121,6 +205,8 @@ export function ConversionProvider({ children }: { children: React.ReactNode }) 
   return (
     <ConversionContext.Provider
       value={{
+        engineMode,
+        setEngineMode,
         capabilities,
         apiOnline,
         selectedFiles,
@@ -131,6 +217,8 @@ export function ConversionProvider({ children }: { children: React.ReactNode }) 
         setActiveJob,
         history,
         refreshHistory,
+        deleteJob,
+        clearAllHistory,
         favorites,
         toggleFavorite,
         isFavorite,

@@ -13,6 +13,7 @@ import {
 } from "react-native";
 
 import { FormatBadge } from "@/components/Brand";
+import { getLocalLimitation } from "@/core/capabilities";
 import { useConversion } from "@/context/ConversionContext";
 import { useTheme } from "@/context/ThemeContext";
 import {
@@ -20,6 +21,7 @@ import {
   startBatchConversion,
   startConversion,
 } from "@/services/api";
+import { runLocalConversionJob } from "@/services/localConverters";
 import { EstimateResponse } from "@/types/api";
 import { formatBytes } from "@/utils/format";
 
@@ -27,6 +29,7 @@ export default function ConfigureScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const {
+    engineMode,
     capabilities,
     selectedFiles,
     presetFilterTarget,
@@ -52,7 +55,6 @@ export default function ConfigureScreen() {
   const [preset, setPreset] = useState<"high_quality" | "balanced" | "small_size">("balanced");
   const [showAdvanced, setShowAdvanced] = useState(false);
 
-  // Advanced options state
   const [quality, setQuality] = useState("82");
   const [width, setWidth] = useState("");
   const [height, setHeight] = useState("");
@@ -60,11 +62,10 @@ export default function ConfigureScreen() {
   const [aspectRatio, setAspectRatio] = useState("original");
   const [fps, setFps] = useState("");
   const [audioBitrate, setAudioBitrate] = useState("192k");
-  const [sampleRate, setSampleRate] = useState("44100");
-  const [channels, setChannels] = useState<"" | "1" | "2">("");
 
   const [estimate, setEstimate] = useState<EstimateResponse | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [localStatus, setLocalStatus] = useState("");
 
   useEffect(() => {
     if (!compatibleTargets.length) {
@@ -82,7 +83,7 @@ export default function ConfigureScreen() {
     const opts: Record<string, unknown> = {};
     if (!primaryFile) return opts;
     if (primaryFile.category === "image") {
-      if (quality) opts.quality = Number(quality) || 82;
+      opts.quality = Number(quality) || 82;
       if (width) opts.width = Number(width);
       if (height) opts.height = Number(height);
     } else if (primaryFile.category === "video") {
@@ -90,16 +91,31 @@ export default function ConfigureScreen() {
       opts.aspect_ratio = aspectRatio;
       if (fps) opts.fps = Number(fps);
       if (audioBitrate) opts.audio_bitrate = audioBitrate;
-    } else if (primaryFile.category === "audio") {
-      if (audioBitrate) opts.bitrate = audioBitrate;
-      if (sampleRate) opts.sample_rate = Number(sampleRate);
-      if (channels) opts.channels = Number(channels);
     }
     return opts;
   };
 
   useEffect(() => {
     if (!primaryFile || !targetFormat) return;
+    if (engineMode === "local") {
+      const q = Number(quality) || 82;
+      const ratio =
+        targetFormat === "webp"
+          ? 0.55 * (q / 82)
+          : targetFormat === "jpg"
+            ? (primaryFile.detected_format === "png" ? 0.35 : 0.85) * (q / 82)
+            : targetFormat === "png"
+              ? 1.4
+              : 1.05;
+      setEstimate({
+        source_size_bytes: primaryFile.size_bytes,
+        estimated_output_bytes: primaryFile.size_bytes > 0 ? Math.max(256, Math.round(primaryFile.size_bytes * ratio)) : null,
+        limitation_notice: getLocalLimitation(primaryFile.detected_format, targetFormat),
+        supported: true,
+      });
+      return;
+    }
+
     let active = true;
     estimateConversion({
       source_file_id: primaryFile.id,
@@ -116,7 +132,7 @@ export default function ConfigureScreen() {
     return () => {
       active = false;
     };
-  }, [primaryFile?.id, targetFormat, preset, quality, resolution]);
+  }, [engineMode, primaryFile?.id, targetFormat, preset, quality, resolution]);
 
   if (!primaryFile) {
     return (
@@ -138,6 +154,22 @@ export default function ConfigureScreen() {
     setSubmitting(true);
     try {
       const options = buildOptions();
+
+      if (engineMode === "local") {
+        let lastJob = null;
+        for (let i = 0; i < selectedFiles.length; i++) {
+          const f = selectedFiles[i];
+          setLocalStatus(`Converting ${i + 1}/${selectedFiles.length}...`);
+          lastJob = await runLocalConversionJob(f, targetFormat, preset, options, (_pct, msg) => {
+            setLocalStatus(selectedFiles.length > 1 ? `(${i + 1}/${selectedFiles.length}) ${msg}` : msg);
+          });
+        }
+        if (lastJob) setActiveJob(lastJob);
+        await refreshHistory();
+        router.replace("/result");
+        return;
+      }
+
       if (isBatch) {
         const batch = await startBatchConversion({
           items: selectedFiles.map((f) => ({
@@ -161,22 +193,18 @@ export default function ConfigureScreen() {
       refreshHistory();
       router.replace("/progress");
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Failed to start conversion.";
+      const msg = err instanceof Error ? err.message : "Failed to convert file.";
       if (Platform.OS !== "web") Alert.alert("Conversion Error", msg);
       else alert(msg);
     } finally {
       setSubmitting(false);
+      setLocalStatus("");
     }
   };
 
-  const presets = capabilities?.presets ?? [
-    { id: "high_quality", label: "High Quality", description: "Best fidelity" },
-    { id: "balanced", label: "Balanced", description: "Recommended" },
-    { id: "small_size", label: "Small File Size", description: "Fastest share" },
-  ];
-
-  const resolutions = capabilities?.video_resolutions ?? [];
-  const aspectRatios = capabilities?.aspect_ratios ?? ["original", "16:9", "9:16", "4:3", "1:1"];
+  const presets = capabilities.presets;
+  const resolutions = capabilities.video_resolutions;
+  const aspectRatios = capabilities.aspect_ratios;
 
   return (
     <ScrollView
@@ -204,7 +232,7 @@ export default function ConfigureScreen() {
           <FormatBadge format={primaryFile.detected_format} category={primaryFile.category} />
           <Text style={{ fontSize: 13, color: colors.muted }}>{formatBytes(primaryFile.size_bytes)}</Text>
           <Text style={{ fontSize: 11, color: colors.secondary }}>
-            Verified via {primaryFile.detection_method || "signature"}
+            {engineMode === "local" ? "On-Device" : `Verified via ${primaryFile.detection_method || "signature"}`}
           </Text>
         </View>
       </View>
@@ -213,9 +241,14 @@ export default function ConfigureScreen() {
       <View style={{ gap: 10 }}>
         <Text style={{ fontSize: 16, fontWeight: "700", color: colors.text }}>Convert To</Text>
         {compatibleTargets.length === 0 ? (
-          <View style={{ backgroundColor: "#EF44441A", borderRadius: 14, padding: 14 }}>
-            <Text style={{ color: colors.danger, fontSize: 13 }}>
-              Selected files do not share a common supported output format. Try converting them separately.
+          <View style={{ backgroundColor: "#F59E0B1A", borderRadius: 14, padding: 14, gap: 4 }}>
+            <Text style={{ color: colors.warning, fontWeight: "700", fontSize: 13 }}>
+              Format not yet in Phase 1 offline pack
+            </Text>
+            <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 17 }}>
+              {engineMode === "local"
+                ? `On-device ${primaryFile.detected_format.toUpperCase()} conversion is planned for Phase 2 (Media3/PDFBox). Currently supported offline: JPG, PNG, WebP, HEIC, GIF, BMP, XLSX, CSV, JSON, XML, MD, HTML & TXT.`
+                : "Selected files do not share a common supported output format."}
             </Text>
           </View>
         ) : (
@@ -256,7 +289,12 @@ export default function ConfigureScreen() {
             return (
               <TouchableOpacity
                 key={p.id}
-                onPress={() => setPreset(p.id)}
+                onPress={() => {
+                  setPreset(p.id);
+                  if (p.id === "high_quality") setQuality("95");
+                  else if (p.id === "balanced") setQuality("82");
+                  else setQuality("58");
+                }}
                 style={{
                   flex: 1,
                   backgroundColor: active ? `${colors.primary}1C` : colors.card,
@@ -280,7 +318,7 @@ export default function ConfigureScreen() {
       </View>
 
       {/* Advanced Options Accordion */}
-      {["image", "video", "audio"].includes(primaryFile.category) ? (
+      {["image", "video"].includes(primaryFile.category) && compatibleTargets.length > 0 ? (
         <View
           style={{
             backgroundColor: colors.card,
@@ -304,7 +342,7 @@ export default function ConfigureScreen() {
 
           {showAdvanced && primaryFile.category === "image" ? (
             <View style={{ gap: 10 }}>
-              <Text style={{ color: colors.muted, fontSize: 12 }}>Quality (10 – 100)</Text>
+              <Text style={{ color: colors.muted, fontSize: 12 }}>Quality (15 – 100)</Text>
               <TextInput
                 value={quality}
                 onChangeText={setQuality}
@@ -338,7 +376,7 @@ export default function ConfigureScreen() {
             </View>
           ) : null}
 
-          {showAdvanced && primaryFile.category === "video" ? (
+          {showAdvanced && primaryFile.category === "video" && engineMode === "cloud" ? (
             <View style={{ gap: 12 }}>
               <Text style={{ color: colors.muted, fontSize: 12 }}>Resolution</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
@@ -359,7 +397,6 @@ export default function ConfigureScreen() {
                   </TouchableOpacity>
                 ))}
               </ScrollView>
-
               <Text style={{ color: colors.muted, fontSize: 12 }}>Aspect Ratio</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                 {aspectRatios.map((ar) => (
@@ -379,79 +416,15 @@ export default function ConfigureScreen() {
                   </TouchableOpacity>
                 ))}
               </ScrollView>
-
               <View style={{ flexDirection: "row", gap: 10 }}>
                 <View style={{ flex: 1, gap: 4 }}>
                   <Text style={{ color: colors.muted, fontSize: 12 }}>FPS</Text>
-                  <TextInput
-                    value={fps}
-                    onChangeText={setFps}
-                    placeholder="Original"
-                    placeholderTextColor={colors.muted}
-                    keyboardType="numeric"
-                    style={{ backgroundColor: colors.elevated, borderRadius: 10, padding: 10, color: colors.text }}
-                  />
+                  <TextInput value={fps} onChangeText={setFps} placeholder="Original" placeholderTextColor={colors.muted} keyboardType="numeric" style={{ backgroundColor: colors.elevated, borderRadius: 10, padding: 10, color: colors.text }} />
                 </View>
                 <View style={{ flex: 1, gap: 4 }}>
                   <Text style={{ color: colors.muted, fontSize: 12 }}>Audio Bitrate</Text>
-                  <TextInput
-                    value={audioBitrate}
-                    onChangeText={setAudioBitrate}
-                    placeholder="128k"
-                    placeholderTextColor={colors.muted}
-                    style={{ backgroundColor: colors.elevated, borderRadius: 10, padding: 10, color: colors.text }}
-                  />
+                  <TextInput value={audioBitrate} onChangeText={setAudioBitrate} placeholder="128k" placeholderTextColor={colors.muted} style={{ backgroundColor: colors.elevated, borderRadius: 10, padding: 10, color: colors.text }} />
                 </View>
-              </View>
-            </View>
-          ) : null}
-
-          {showAdvanced && primaryFile.category === "audio" ? (
-            <View style={{ gap: 10 }}>
-              <View style={{ flexDirection: "row", gap: 10 }}>
-                <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={{ color: colors.muted, fontSize: 12 }}>Bitrate</Text>
-                  <TextInput
-                    value={audioBitrate}
-                    onChangeText={setAudioBitrate}
-                    placeholder="192k"
-                    style={{ backgroundColor: colors.elevated, borderRadius: 10, padding: 10, color: colors.text }}
-                  />
-                </View>
-                <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={{ color: colors.muted, fontSize: 12 }}>Sample Rate</Text>
-                  <TextInput
-                    value={sampleRate}
-                    onChangeText={setSampleRate}
-                    keyboardType="numeric"
-                    placeholder="44100"
-                    style={{ backgroundColor: colors.elevated, borderRadius: 10, padding: 10, color: colors.text }}
-                  />
-                </View>
-              </View>
-              <Text style={{ color: colors.muted, fontSize: 12 }}>Channels</Text>
-              <View style={{ flexDirection: "row", gap: 8 }}>
-                {[
-                  { id: "", label: "Original" },
-                  { id: "1", label: "Mono" },
-                  { id: "2", label: "Stereo" },
-                ].map((c) => (
-                  <TouchableOpacity
-                    key={c.label}
-                    onPress={() => setChannels(c.id as "" | "1" | "2")}
-                    style={{
-                      flex: 1,
-                      paddingVertical: 9,
-                      borderRadius: 10,
-                      backgroundColor: channels === c.id ? colors.primary : colors.elevated,
-                      alignItems: "center",
-                    }}
-                  >
-                    <Text style={{ color: channels === c.id ? "#FFF" : colors.text, fontWeight: "600", fontSize: 12 }}>
-                      {c.label}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
               </View>
             </View>
           ) : null}
@@ -459,7 +432,7 @@ export default function ConfigureScreen() {
       ) : null}
 
       {/* Estimate & Limitation Notice */}
-      {estimate ? (
+      {estimate && compatibleTargets.length > 0 ? (
         <View
           style={{
             backgroundColor: colors.card,
@@ -502,14 +475,19 @@ export default function ConfigureScreen() {
         }}
       >
         {submitting ? (
-          <ActivityIndicator color="#FFFFFF" />
+          <>
+            <ActivityIndicator color="#FFFFFF" />
+            <Text style={{ color: "#FFFFFF", fontSize: 14, fontWeight: "700" }}>{localStatus || "Converting..."}</Text>
+          </>
         ) : (
           <>
-            <Feather name="zap" size={19} color="#FFFFFF" />
-            <Text style={{ color: "#FFFFFF", fontSize: 16, fontWeight: "800" }}>
-              {isBatch
-                ? `Convert ${selectedFiles.length} Files to ${targetFormat.toUpperCase()}`
-                : `Convert to ${targetFormat.toUpperCase()}`}
+            <Feather name="zap" size={19} color={targetFormat ? "#FFFFFF" : colors.muted} />
+            <Text style={{ color: targetFormat ? "#FFFFFF" : colors.muted, fontSize: 16, fontWeight: "800" }}>
+              {!targetFormat
+                ? "Select Supported Format"
+                : isBatch
+                  ? `Convert ${selectedFiles.length} Files to ${targetFormat.toUpperCase()}`
+                  : `Convert to ${targetFormat.toUpperCase()}`}
             </Text>
           </>
         )}

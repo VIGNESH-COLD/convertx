@@ -1,4 +1,5 @@
 import { Feather } from "@expo/vector-icons";
+import * as Sharing from "expo-sharing";
 import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
@@ -17,15 +18,15 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { FormatBadge } from "@/components/Brand";
 import { useConversion } from "@/context/ConversionContext";
 import { useTheme } from "@/context/ThemeContext";
-import { clearHistory, deleteHistoryItem, resolveAbsoluteUrl } from "@/services/api";
+import { resolveAbsoluteUrl } from "@/services/api";
 import { formatBytes, formatRelativeDate } from "@/utils/format";
 
-const FILTERS = ["all", "completed", "processing", "failed"] as const;
+const FILTERS = ["all", "completed", "failed"] as const;
 
 export default function HistoryScreen() {
   const router = useRouter();
   const { colors } = useTheme();
-  const { history, refreshHistory, setActiveJob } = useConversion();
+  const { history, refreshHistory, deleteJob, clearAllHistory, setActiveJob } = useConversion();
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("all");
   const [search, setSearch] = useState("");
   const [refreshing, setRefreshing] = useState(false);
@@ -40,29 +41,27 @@ export default function HistoryScreen() {
     setRefreshing(false);
   };
 
-  const handleDelete = async (jobId: string) => {
-    await deleteHistoryItem(jobId);
-    await refreshHistory(filter, search);
-  };
-
   const handleClearAll = async () => {
-    const run = async () => {
-      await clearHistory();
-      await refreshHistory(filter, search);
-    };
     if (Platform.OS === "web") {
-      await run();
+      await clearAllHistory();
     } else {
-      Alert.alert("Clear History", "Delete all conversion records and temporary files?", [
+      Alert.alert("Clear History", "Delete all conversion records and saved output files?", [
         { text: "Cancel", style: "cancel" },
-        { text: "Clear", style: "destructive", onPress: run },
+        { text: "Clear", style: "destructive", onPress: () => clearAllHistory() },
       ]);
     }
   };
 
-  const handleDownload = async (downloadUrl?: string | null) => {
-    if (!downloadUrl) return;
-    const abs = await resolveAbsoluteUrl(downloadUrl);
+  const handleOpenOrShare = async (url?: string | null) => {
+    if (!url) return;
+    if (url.startsWith("file://") && Platform.OS !== "web") {
+      const ok = await Sharing.isAvailableAsync();
+      if (ok) {
+        await Sharing.shareAsync(url);
+        return;
+      }
+    }
+    const abs = await resolveAbsoluteUrl(url);
     await Linking.openURL(abs);
   };
 
@@ -154,7 +153,7 @@ export default function HistoryScreen() {
             <Feather name="clock" size={28} color={colors.muted} />
             <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15 }}>No matching conversions</Text>
             <Text style={{ color: colors.muted, fontSize: 12, textAlign: "center" }}>
-              Completed, active, and failed conversions will appear here.
+              Your on-device conversion history is saved privately in local SQLite.
             </Text>
           </View>
         ) : (
@@ -211,7 +210,7 @@ export default function HistoryScreen() {
               <View style={{ flexDirection: "row", gap: 8, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
                 {job.status === "completed" && job.download_url ? (
                   <TouchableOpacity
-                    onPress={() => handleDownload(job.download_url)}
+                    onPress={() => handleOpenOrShare(job.download_url)}
                     style={{
                       flex: 1,
                       backgroundColor: `${colors.primary}18`,
@@ -223,12 +222,12 @@ export default function HistoryScreen() {
                       gap: 6,
                     }}
                   >
-                    <Feather name="download" size={14} color={colors.primary} />
-                    <Text style={{ color: colors.primary, fontWeight: "600", fontSize: 12 }}>Download</Text>
+                    <Feather name="share-2" size={14} color={colors.primary} />
+                    <Text style={{ color: colors.primary, fontWeight: "600", fontSize: 12 }}>Share / Save</Text>
                   </TouchableOpacity>
                 ) : null}
                 <TouchableOpacity
-                  onPress={() => handleDelete(job.id)}
+                  onPress={() => deleteJob(job.id)}
                   style={{
                     flex: 1,
                     backgroundColor: "#EF444414",

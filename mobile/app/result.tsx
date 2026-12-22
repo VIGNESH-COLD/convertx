@@ -18,13 +18,13 @@ import { FormatBadge } from "@/components/Brand";
 import { FilePreviewer } from "@/components/FilePreviewer";
 import { useConversion } from "@/context/ConversionContext";
 import { useTheme } from "@/context/ThemeContext";
-import { deleteHistoryItem, resolveAbsoluteUrl } from "@/services/api";
+import { resolveAbsoluteUrl } from "@/services/api";
 import { formatBytes } from "@/utils/format";
 
 export default function ResultScreen() {
   const router = useRouter();
   const { colors } = useTheme();
-  const { activeJob, clearSelectedFiles, refreshHistory } = useConversion();
+  const { activeJob, clearSelectedFiles, deleteJob } = useConversion();
   const [busyAction, setBusyAction] = useState<string | null>(null);
 
   if (!activeJob) {
@@ -40,21 +40,33 @@ export default function ResultScreen() {
     );
   }
 
-  const handleDownload = async () => {
+  const isLocalUri = Boolean(activeJob.download_url?.startsWith("file://") || activeJob.download_url?.startsWith("blob:"));
+
+  const handleSaveOrOpen = async () => {
     if (!activeJob.download_url) return;
     setBusyAction("download");
     try {
-      const absUrl = await resolveAbsoluteUrl(activeJob.download_url);
       if (Platform.OS === "web") {
-        await Linking.openURL(absUrl);
+        await Linking.openURL(isLocalUri ? activeJob.download_url : await resolveAbsoluteUrl(activeJob.download_url));
+      } else if (isLocalUri) {
+        // Offer Android Storage Access Framework or direct share-to-save
+        const canShare = await Sharing.isAvailableAsync();
+        if (canShare) {
+          await Sharing.shareAsync(activeJob.download_url, {
+            dialogTitle: `Save ${activeJob.output_filename || "converted file"}`,
+          });
+        } else {
+          Alert.alert("Saved on Device", `Output stored at:\n${activeJob.download_url}`);
+        }
       } else {
+        const absUrl = await resolveAbsoluteUrl(activeJob.download_url);
         const fileName = activeJob.output_filename || `convertx_output.${activeJob.target_format}`;
         const localDest = `${FileSystem.documentDirectory}${fileName}`;
         const downloaded = await FileSystem.downloadAsync(absUrl, localDest);
         Alert.alert("Saved", `File downloaded to:\n${downloaded.uri}`);
       }
     } catch (err) {
-      Alert.alert("Download Failed", err instanceof Error ? err.message : "Unable to download file.");
+      Alert.alert("Save Failed", err instanceof Error ? err.message : "Unable to open file.");
     } finally {
       setBusyAction(null);
     }
@@ -64,17 +76,20 @@ export default function ResultScreen() {
     if (!activeJob.download_url) return;
     setBusyAction("share");
     try {
-      const absUrl = await resolveAbsoluteUrl(activeJob.download_url);
       if (Platform.OS === "web") {
-        await Linking.openURL(absUrl);
+        await Linking.openURL(isLocalUri ? activeJob.download_url : await resolveAbsoluteUrl(activeJob.download_url));
         return;
       }
-      const fileName = activeJob.output_filename || `convertx_output.${activeJob.target_format}`;
-      const localDest = `${FileSystem.cacheDirectory}${fileName}`;
-      const downloaded = await FileSystem.downloadAsync(absUrl, localDest);
+      let shareUri = activeJob.download_url;
+      if (!isLocalUri) {
+        const absUrl = await resolveAbsoluteUrl(activeJob.download_url);
+        const fileName = activeJob.output_filename || `convertx_output.${activeJob.target_format}`;
+        const downloaded = await FileSystem.downloadAsync(absUrl, `${FileSystem.cacheDirectory}${fileName}`);
+        shareUri = downloaded.uri;
+      }
       const canShare = await Sharing.isAvailableAsync();
       if (canShare) {
-        await Sharing.shareAsync(downloaded.uri);
+        await Sharing.shareAsync(shareUri);
       } else {
         Alert.alert("Share Unavailable", "Native sharing is not supported on this device.");
       }
@@ -88,8 +103,7 @@ export default function ResultScreen() {
   const handleDeleteTemp = async () => {
     setBusyAction("delete");
     try {
-      await deleteHistoryItem(activeJob.id);
-      await refreshHistory();
+      await deleteJob(activeJob.id);
       router.replace("/(tabs)");
     } catch {
       router.replace("/(tabs)");
@@ -157,7 +171,7 @@ export default function ResultScreen() {
       {/* Primary Actions */}
       <View style={{ flexDirection: "row", gap: 10 }}>
         <TouchableOpacity
-          onPress={handleDownload}
+          onPress={handleSaveOrOpen}
           disabled={Boolean(busyAction)}
           style={{
             flex: 1,
@@ -175,7 +189,9 @@ export default function ResultScreen() {
           ) : (
             <>
               <Feather name="download" size={18} color="#FFF" />
-              <Text style={{ color: "#FFF", fontWeight: "700", fontSize: 15 }}>Download</Text>
+              <Text style={{ color: "#FFF", fontWeight: "700", fontSize: 15 }}>
+                {isLocalUri ? "Save / Open" : "Download"}
+              </Text>
             </>
           )}
         </TouchableOpacity>
@@ -237,7 +253,7 @@ export default function ResultScreen() {
         }}
       >
         <Feather name="trash-2" size={15} color={colors.danger} />
-        <Text style={{ color: colors.danger, fontWeight: "600", fontSize: 13 }}>Delete Temporary Files</Text>
+        <Text style={{ color: colors.danger, fontWeight: "600", fontSize: 13 }}>Delete Output File</Text>
       </TouchableOpacity>
 
       <TouchableOpacity onPress={() => router.replace("/(tabs)")} style={{ alignItems: "center", paddingVertical: 6 }}>

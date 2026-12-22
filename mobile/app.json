@@ -35,7 +35,8 @@
     },
     "plugins": [
       "expo-router",
-      "expo-document-picker"
+      "expo-document-picker",
+      "expo-sqlite"
     ],
     "extra": {
       "apiBaseUrl": "http://localhost:8000"
