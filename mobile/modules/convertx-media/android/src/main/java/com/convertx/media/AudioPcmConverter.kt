@@ -12,9 +12,9 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import javaFlacEncoder.FLACEncoder
-import javaFlacEncoder.FLACFileOutputStream
-import javaFlacEncoder.StreamConfiguration
+import net.sourceforge.javaflacencoder.FLACEncoder
+import net.sourceforge.javaflacencoder.FLACFileOutputStream
+import net.sourceforge.javaflacencoder.StreamConfiguration
 
 /**
  * Decodes any Android MediaCodec-supported audio or video audio track (MP3, AAC, M4A,
