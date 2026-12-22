@@ -376,9 +376,9 @@ export default function ConfigureScreen() {
             </View>
           ) : null}
 
-          {showAdvanced && primaryFile.category === "video" && engineMode === "cloud" ? (
+          {showAdvanced && primaryFile.category === "video" ? (
             <View style={{ gap: 12 }}>
-              <Text style={{ color: colors.muted, fontSize: 12 }}>Resolution</Text>
+              <Text style={{ color: colors.muted, fontSize: 12 }}>Resolution (Hardware Media3)</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                 {resolutions.map((r) => (
                   <TouchableOpacity

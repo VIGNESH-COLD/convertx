@@ -138,7 +138,7 @@ export default function ToolsScreen() {
           <Text style={{ fontSize: 24, fontWeight: "800", color: colors.text }}>Utility Tools</Text>
           <Text style={{ fontSize: 13, color: colors.muted }}>
             {engineMode === "local"
-              ? "Offline on-device suite — Images→PDF, Compress, QR SVG, ZIP & Markdown→PDF"
+              ? "Native PDF suite, Media3 video compression, Images→PDF, QR SVG & ZIP"
               : "Full cloud PDF suite, archive packer, QR generator & media compressors"}
           </Text>
         </View>
@@ -315,6 +315,28 @@ export default function ToolsScreen() {
                   fontSize: 14,
                 }}
               />
+            ) : null}
+
+            {selectedTool?.id === "pdf_to_images" ? (
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                {["png", "jpg"].map((fmt) => (
+                  <TouchableOpacity
+                    key={fmt}
+                    onPress={() => setExtraOption(fmt)}
+                    style={{
+                      flex: 1,
+                      paddingVertical: 10,
+                      borderRadius: 10,
+                      backgroundColor: extraOption === fmt ? colors.primary : colors.elevated,
+                      alignItems: "center",
+                    }}
+                  >
+                    <Text style={{ color: extraOption === fmt ? "#FFF" : colors.text, fontWeight: "700" }}>
+                      {fmt.toUpperCase()}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
             ) : null}
 
             {selectedTool?.id === "pdf_split" ? (

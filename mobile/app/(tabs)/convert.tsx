@@ -95,14 +95,14 @@ export default function ConvertScreen() {
   const handlePickMedia = async () => {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: ImagePicker.MediaTypeOptions.All,
         allowsMultipleSelection: true,
         quality: 1,
       });
       if (result.canceled || !result.assets) return;
       const picked: PickedLocalFile[] = result.assets.map((asset, i) => ({
         uri: asset.uri,
-        name: asset.fileName || `photo_${Date.now()}_${i}.jpg`,
+        name: asset.fileName || `media_${Date.now()}_${i}.${asset.type === "video" ? "mp4" : "jpg"}`,
         size: asset.fileSize,
         mimeType: asset.mimeType,
       }));
@@ -201,7 +201,7 @@ export default function ConvertScreen() {
                 Tap to select files
               </Text>
               <Text style={{ fontSize: 12, color: colors.muted, textAlign: "center", lineHeight: 18 }}>
-                Offline ready: JPG, PNG, WebP, HEIC, GIF, BMP, XLSX, CSV, JSON, XML, Markdown, HTML &amp; TXT
+                Offline ready: PDF, MP4/MOV/MKV, MP3/WAV, JPG/PNG/WebP/HEIC/AVIF/BMP/ICO, XLSX, CSV, JSON, XML, MD &amp; HTML
               </Text>
             </>
           )}
@@ -245,7 +245,7 @@ export default function ConvertScreen() {
             }}
           >
             <Feather name="image" size={18} color={colors.secondary} />
-            <Text style={{ color: colors.text, fontWeight: "600", fontSize: 13 }}>Photos</Text>
+            <Text style={{ color: colors.text, fontWeight: "600", fontSize: 13 }}>Photos &amp; Video</Text>
           </TouchableOpacity>
         </View>
 

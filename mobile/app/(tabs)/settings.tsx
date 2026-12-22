@@ -53,7 +53,13 @@ export default function SettingsScreen() {
   };
 
   const localCapabilitiesList = [
-    "Images (JPG/PNG/WebP/HEIC)",
+    "Media3 Hardware Video",
+    "Video → M4A/AAC",
+    "Audio → MP4 Cover",
+    "PDF Merge / Split / Compress",
+    "PDF AES-256 Protect / Unlock",
+    "PDF → PNG / JPG / TXT",
+    "Images (JPG/PNG/WebP/HEIC/AVIF/BMP/ICO)",
     "Images → PDF",
     "Excel (XLSX ↔ CSV/JSON/PDF)",
     "Data (JSON ↔ CSV ↔ XML)",
@@ -109,7 +115,7 @@ export default function SettingsScreen() {
 
         {/* Active On-Device Engines */}
         <View style={{ backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.border, padding: 16, gap: 10 }}>
-          <Text style={{ fontSize: 15, fontWeight: "700", color: colors.text }}>Active On-Device Engines (Phase 1)</Text>
+          <Text style={{ fontSize: 15, fontWeight: "700", color: colors.text }}>Active On-Device Engines (Phase 2)</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
             {localCapabilitiesList.map((label) => (
               <View
@@ -130,7 +136,7 @@ export default function SettingsScreen() {
             ))}
           </View>
           <Text style={{ fontSize: 11, color: colors.muted }}>
-            Coming next in Phase 2: native hardware Media3 video/audio &amp; PDF merge/split/protect/unlock.
+            Coming next in Phase 3: 7Z/TAR/TAR.GZ archives &amp; lightweight DOCX/EPUB conversion.
           </Text>
         </View>
 

@@ -1,0 +1,104 @@
+import { EventSubscription, requireOptionalNativeModule } from "expo-modules-core";
+
+export interface MediaProgressEvent {
+  progress: number;
+  message?: string;
+  etaSeconds?: number;
+}
+
+export interface MediaProbeResult {
+  durationMs: number;
+  width: number;
+  height: number;
+  hasVideo: boolean;
+  hasAudio: boolean;
+  mimeType: string;
+}
+
+export interface MediaConvertResult {
+  uri: string;
+  sizeBytes: number;
+  durationMs?: number;
+}
+
+interface NativeConvertXMedia {
+  probeMedia(inputUri: string): Promise<MediaProbeResult>;
+  convertVideo(
+    inputUri: string,
+    outputPath: string,
+    options: {
+      targetHeight?: number;
+      videoBitrate?: number;
+      removeAudio?: boolean;
+      videoMime?: string;
+    }
+  ): Promise<MediaConvertResult>;
+  extractAudio(inputUri: string, outputPath: string): Promise<MediaConvertResult>;
+  audioToMp4(audioUri: string, outputPath: string, title: string): Promise<MediaConvertResult>;
+  convertImageAdvanced(
+    inputUri: string,
+    outputPath: string,
+    targetFormat: string,
+    quality: number,
+    maxWidth: number,
+    maxHeight: number
+  ): Promise<MediaConvertResult>;
+  cancelActive(): Promise<boolean>;
+  addListener?(eventName: string, listener: (event: MediaProgressEvent) => void): EventSubscription;
+}
+
+const native = requireOptionalNativeModule<NativeConvertXMedia>("ConvertXMedia");
+
+export const isMediaModuleAvailable = Boolean(native);
+
+export async function probeMedia(inputUri: string): Promise<MediaProbeResult> {
+  if (!native) throw new Error("Native Media3 module requires the Android app build.");
+  return native.probeMedia(inputUri);
+}
+
+export async function convertVideoNative(
+  inputUri: string,
+  outputPath: string,
+  options: { targetHeight?: number; videoBitrate?: number; removeAudio?: boolean; videoMime?: string }
+): Promise<MediaConvertResult> {
+  if (!native) throw new Error("Hardware video conversion requires the Android app build.");
+  return native.convertVideo(inputUri, outputPath, options);
+}
+
+export async function extractAudioNative(inputUri: string, outputPath: string): Promise<MediaConvertResult> {
+  if (!native) throw new Error("Audio extraction requires the Android app build.");
+  return native.extractAudio(inputUri, outputPath);
+}
+
+export async function audioToMp4Native(
+  audioUri: string,
+  outputPath: string,
+  title: string
+): Promise<MediaConvertResult> {
+  if (!native) throw new Error("Audio → MP4 requires the Android app build.");
+  return native.audioToMp4(audioUri, outputPath, title);
+}
+
+export async function convertImageAdvancedNative(
+  inputUri: string,
+  outputPath: string,
+  targetFormat: string,
+  quality: number,
+  maxWidth = 0,
+  maxHeight = 0
+): Promise<MediaConvertResult> {
+  if (!native) throw new Error("Advanced native image conversion requires the Android app build.");
+  return native.convertImageAdvanced(inputUri, outputPath, targetFormat, quality, maxWidth, maxHeight);
+}
+
+export async function cancelMediaConversion(): Promise<void> {
+  if (native) {
+    await native.cancelActive();
+  }
+}
+
+export function subscribeMediaProgress(listener: (event: MediaProgressEvent) => void): () => void {
+  if (!native || typeof native.addListener !== "function") return () => {};
+  const sub = native.addListener("onMediaProgress", listener);
+  return () => sub.remove();
+}
