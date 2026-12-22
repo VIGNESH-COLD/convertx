@@ -40,6 +40,14 @@ jobs:
         working-directory: mobile
         run: npm ci --legacy-peer-deps || npm install --legacy-peer-deps
 
+      - name: Run TypeScript check
+        working-directory: mobile
+        run: npm run typecheck
+
+      - name: Run automated offline engine tests
+        working-directory: mobile
+        run: npm test
+
       - name: Generate Android native project (Expo Prebuild)
         working-directory: mobile
         env:
@@ -61,16 +69,54 @@ jobs:
             --no-daemon \
             --stacktrace
 
-      - name: Prepare APK filename
+      - name: Prepare APK, checksum & release notes
+        id: meta
         run: |
           cp mobile/android/app/build/outputs/apk/release/app-release.apk convertx.apk
-          ls -lh convertx.apk
+          SHA256=$(sha256sum convertx.apk | awk '{print $1}')
+          BYTES=$(stat -c%s convertx.apk)
+          MB=$(awk "BEGIN {printf \"%.1f\", $BYTES / (1024*1024)}")
+          SHORT_SHA=$(git rev-parse --short HEAD)
+          echo "$SHA256  convertx.apk" > convertx.apk.sha256
+          sha256sum -c convertx.apk.sha256
+          ls -lh convertx.apk convertx.apk.sha256
+          cat <<EOF > release_notes.md
+          Direct **100% offline-first** Android APK download for **ConvertX – Universal File Converter**.
+          Runs 24/7 directly on your phone — **no server, no login, and no internet required**.
+
+          ### Release Details
+          - **File:** \`convertx.apk\` (**${MB} MB**, \`${BYTES}\` bytes, \`arm64-v8a\`)
+          - **Commit:** \`${SHORT_SHA}\`
+          - **SHA-256:** \`${SHA256}\`
+
+          ### Install on Android
+          1. Tap **\`convertx.apk\`** below to download it on your phone.
+          2. Open the downloaded file and allow **Install unknown apps** if prompted.
+          3. Launch **ConvertX** — installs right over previous releases without losing history.
+
+          ### On-Device Supported Formats
+          | Category | Supported Offline Formats | Engine |
+          | --- | --- | --- |
+          | **Documents & eBooks** | \`PDF ↔ PNG/JPG/TXT/DOCX\`, \`DOCX/EPUB ↔ HTML/PDF/TXT\`, \`MD/TXT/HTML ↔ PDF/DOCX\`, \`XLSX ↔ CSV/JSON/PDF\` | PDFBox-Android, PdfRenderer, \`mammoth\`, \`docx\`, SheetJS |
+          | **Images & Vectors** | \`JPG ↔ PNG ↔ WebP ↔ BMP ↔ ICO\`, \`HEIC/AVIF/TIFF/GIF\`, \`SVG → PNG/JPG/WebP/BMP/ICO/PDF\`, \`Images → PDF\` | Android ImageDecoder, AndroidSVG, \`expo-image-manipulator\` |
+          | **Video & GIF** | \`MP4/MOV/MKV/WebM/AVI → MP4\`, \`GIF89a\`, \`M4A/AAC/WAV/FLAC\` | AndroidX Media3 (hardware MediaCodec) + LZW GIF89a |
+          | **Audio** | \`MP3/WAV/AAC/M4A/FLAC/OGG → M4A/WAV/FLAC/MP4\` (waveform cover card) | Media3 + MediaCodec PCM + \`java-flac-encoder\` |
+          | **Archives** | \`ZIP ↔ 7Z ↔ TAR ↔ TAR.GZ\`, \`RAR4\` read-only extract & convert | Apache Commons Compress + XZ + Junrar 8.1.2 |
+          | **Utilities & AI** | PDF Merge / Split / Compress / AES-256 Protect & Unlock, QR SVG, JSON ↔ CSV ↔ XML, optional **AI Background Removal** (\`u2netp.onnx\`, 4.6 MB on-demand download) | PDFBox-Android, ONNX Runtime 1.22.0 |
+
+          ### Known Mobile Limits
+          - \`PDF → DOCX\` reconstructs selectable text & paragraphs (complex layouts differ from desktop LibreOffice).
+          - Offline \`RAR\` supports unencrypted **RAR4** only; \`MP3\`/\`OGG\` are decoded as inputs (re-encoding to \`MP3\`/\`OGG\` and RAR5 require the optional Cloud Backend in **Settings**).
+          - \`Video → GIF\` is capped to \`5s–15s\` / max \`480px\` width to keep RAM & battery lean.
+          EOF
 
       - name: Upload APK as workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: convertx-android-apk
-          path: convertx.apk
+          path: |
+            convertx.apk
+            convertx.apk.sha256
           retention-days: 30
 
       - name: Publish APK to GitHub Releases (latest)
@@ -78,14 +124,10 @@ jobs:
         with:
           tag_name: latest
           name: "ConvertX Android APK (Latest)"
-          body: |
-            Direct Android APK download for **ConvertX – Universal File Converter**.
-
-            ### Install on Android
-            1. Tap **`convertx.apk`** below to download it on your phone.
-            2. Open the downloaded file and allow **Install unknown apps** if prompted.
-            3. Launch **ConvertX** (set your deployed backend URL in **Settings → Backend Server URL** for full PDF, Video, Audio, Document & Archive conversion).
+          body_path: release_notes.md
           draft: false
           prerelease: false
           make_latest: "true"
-          files: convertx.apk
+          files: |
+            convertx.apk
+            convertx.apk.sha256

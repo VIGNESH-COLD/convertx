@@ -130,7 +130,7 @@ export default function HomeScreen() {
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="Search formats (JPG, WebP, XLSX, JSON, MD)..."
+            placeholder="Search formats (PDF, DOCX, GIF, SVG, FLAC, RAR)..."
             placeholderTextColor={colors.muted}
             style={{ flex: 1, color: colors.text, fontSize: 14 }}
           />
@@ -169,7 +169,7 @@ export default function HomeScreen() {
                 Pick any file.{"\n"}Convert on device.
               </Text>
               <Text style={{ color: "#E0E7FF", fontSize: 13 }}>
-                Images, spreadsheets, Markdown, data, ZIP &amp; QR codes — zero internet required.
+                PDF, DOCX, EPUB, Video, GIF, Audio, SVG, Images &amp; Archives — 100% offline.
               </Text>
               <View
                 style={{
@@ -291,48 +291,68 @@ export default function HomeScreen() {
           <Text style={{ fontSize: 16, fontWeight: "700", color: colors.text }}>
             {query ? "Matching Conversions" : "Popular Conversions"}
           </Text>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
-            {popular.map((item) => {
-              const fav = isFavorite(item.id);
-              const color = getCategoryColor(item.category);
-              return (
-                <Pressable
-                  key={item.id}
-                  onPress={() => handleShortcutPress(item.source, item.target)}
-                  style={{
-                    backgroundColor: colors.card,
-                    borderRadius: 14,
-                    borderWidth: 1,
-                    borderColor: colors.border,
-                    paddingVertical: 10,
-                    paddingHorizontal: 12,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 8,
-                  }}
-                >
-                  <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
-                  <Text style={{ color: colors.text, fontWeight: "600", fontSize: 13 }}>
-                    {item.source.toUpperCase()} → {item.target.toUpperCase()}
-                  </Text>
-                  <TouchableOpacity
-                    hitSlop={8}
-                    onPress={() =>
-                      toggleFavorite({
-                        favorite_key: item.id,
-                        label: item.label,
-                        category: item.category,
-                        source_format: item.source,
-                        target_format: item.target,
-                      })
-                    }
+          {popular.length === 0 ? (
+            <View
+              style={{
+                backgroundColor: colors.card,
+                borderRadius: 14,
+                borderWidth: 1,
+                borderColor: colors.border,
+                padding: 16,
+                alignItems: "center",
+                gap: 6,
+              }}
+            >
+              <Text style={{ color: colors.muted, fontSize: 13 }}>No popular shortcut matches &quot;{query.trim()}&quot;.</Text>
+              <TouchableOpacity onPress={() => setQuery("")}>
+                <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 12 }}>Clear search</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+              {popular.map((item) => {
+                const fav = isFavorite(item.id);
+                const color = getCategoryColor(item.category);
+                return (
+                  <Pressable
+                    key={item.id}
+                    onPress={() => handleShortcutPress(item.source, item.target)}
+                    style={({ pressed }) => ({
+                      backgroundColor: colors.card,
+                      borderRadius: 14,
+                      borderWidth: 1,
+                      borderColor: pressed ? colors.primary : colors.border,
+                      paddingVertical: 10,
+                      paddingHorizontal: 12,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 8,
+                      opacity: pressed ? 0.85 : 1,
+                    })}
                   >
-                    <Feather name="star" size={14} color={fav ? "#F59E0B" : colors.muted} />
-                  </TouchableOpacity>
-                </Pressable>
-              );
-            })}
-          </View>
+                    <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
+                    <Text style={{ color: colors.text, fontWeight: "600", fontSize: 13 }}>
+                      {item.source.toUpperCase()} → {item.target.toUpperCase()}
+                    </Text>
+                    <TouchableOpacity
+                      hitSlop={8}
+                      onPress={() =>
+                        toggleFavorite({
+                          favorite_key: item.id,
+                          label: item.label,
+                          category: item.category,
+                          source_format: item.source,
+                          target_format: item.target,
+                        })
+                      }
+                    >
+                      <Feather name="star" size={14} color={fav ? "#F59E0B" : colors.muted} />
+                    </TouchableOpacity>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
         </View>
 
         {/* Recent Conversions */}
@@ -353,16 +373,28 @@ export default function HomeScreen() {
                 borderRadius: 18,
                 borderWidth: 1,
                 borderColor: colors.border,
-                padding: 20,
+                padding: 22,
                 alignItems: "center",
-                gap: 6,
+                gap: 8,
               }}
             >
-              <Feather name="inbox" size={24} color={colors.muted} />
-              <Text style={{ color: colors.text, fontWeight: "600", fontSize: 14 }}>No conversions yet</Text>
-              <Text style={{ color: colors.muted, fontSize: 12, textAlign: "center" }}>
-                Pick an image, spreadsheet, Markdown, JSON, CSV, or XML file to convert offline instantly.
+              <Feather name="inbox" size={26} color={colors.muted} />
+              <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>No conversions yet</Text>
+              <Text style={{ color: colors.muted, fontSize: 12, textAlign: "center", lineHeight: 17 }}>
+                Pick a PDF, DOCX, video, audio, SVG, image, or archive to convert privately on device.
               </Text>
+              <TouchableOpacity
+                onPress={() => router.push("/(tabs)/convert")}
+                style={{
+                  marginTop: 4,
+                  backgroundColor: `${colors.primary}1A`,
+                  paddingHorizontal: 14,
+                  paddingVertical: 8,
+                  borderRadius: 10,
+                }}
+              >
+                <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 12 }}>Start Converting</Text>
+              </TouchableOpacity>
             </View>
           ) : (
             recentJobs.map((job) => (

@@ -1,6 +1,7 @@
 import { Feather } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
 import React, { useEffect, useState } from "react";
-import { ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useConversion } from "@/context/ConversionContext";
@@ -23,7 +24,7 @@ export default function SettingsScreen() {
 
   const [apiUrl, setApiUrl] = useState("");
   const [savedNotice, setSavedNotice] = useState("");
-  const [storageStats, setStorageStats] = useState({ outputsBytes: 0, tempBytes: 0 });
+  const [storageStats, setStorageStats] = useState({ outputsBytes: 0, tempBytes: 0, freeBytes: 0, totalBytes: 0 });
   const [engines, setEngines] = useState<Record<string, boolean>>({});
   const [aiStatus, setAiStatus] = useState<AiModelStatus | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
@@ -95,6 +96,9 @@ export default function SettingsScreen() {
   const handleClearCache = async () => {
     await clearTempCache();
     await refreshStorage();
+    if (Platform.OS !== "web") {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    }
     setSavedNotice("Temporary cache cleared.");
     setTimeout(() => setSavedNotice(""), 2500);
   };
@@ -167,7 +171,7 @@ export default function SettingsScreen() {
 
         {/* Active On-Device Engines */}
         <View style={{ backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.border, padding: 16, gap: 10 }}>
-          <Text style={{ fontSize: 15, fontWeight: "700", color: colors.text }}>Active On-Device Engines (Phase 4)</Text>
+          <Text style={{ fontSize: 15, fontWeight: "700", color: colors.text }}>Active On-Device Engines</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
             {localCapabilitiesList.map((label) => (
               <View
@@ -232,20 +236,72 @@ export default function SettingsScreen() {
         </View>
 
         {/* Storage Manager */}
-        <View style={{ backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.border, padding: 16, gap: 10 }}>
-          <Text style={{ fontSize: 15, fontWeight: "700", color: colors.text }}>Local Storage</Text>
-          <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-            <Text style={{ fontSize: 13, color: colors.muted }}>Saved Outputs</Text>
+        <View style={{ backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.border, padding: 16, gap: 12 }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+            <Text style={{ fontSize: 15, fontWeight: "700", color: colors.text }}>Local Storage</Text>
+            {storageStats.freeBytes > 0 ? (
+              <Text style={{ fontSize: 11, fontWeight: "700", color: "#00C2A8" }}>
+                {formatBytes(storageStats.freeBytes)} free
+              </Text>
+            ) : null}
+          </View>
+
+          {(() => {
+            const appTotal = storageStats.outputsBytes + storageStats.tempBytes;
+            const denom = Math.max(appTotal, 1);
+            const outPct = appTotal > 0 ? Math.max(4, Math.round((storageStats.outputsBytes / denom) * 100)) : 0;
+            const tmpPct = appTotal > 0 ? Math.max(storageStats.tempBytes > 0 ? 4 : 0, Math.round((storageStats.tempBytes / denom) * 100)) : 0;
+            return (
+              <View style={{ gap: 6 }}>
+                <View
+                  style={{
+                    height: 10,
+                    borderRadius: 99,
+                    backgroundColor: colors.elevated,
+                    overflow: "hidden",
+                    flexDirection: "row",
+                  }}
+                >
+                  {outPct > 0 ? <View style={{ width: `${outPct}%`, backgroundColor: colors.primary }} /> : null}
+                  {tmpPct > 0 ? <View style={{ width: `${tmpPct}%`, backgroundColor: colors.warning }} /> : null}
+                </View>
+                <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                  <Text style={{ fontSize: 11, color: colors.muted }}>ConvertX used: {formatBytes(appTotal)}</Text>
+                  {storageStats.totalBytes > 0 ? (
+                    <Text style={{ fontSize: 11, color: colors.muted }}>Device: {formatBytes(storageStats.totalBytes)}</Text>
+                  ) : null}
+                </View>
+              </View>
+            );
+          })()}
+
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.primary }} />
+              <Text style={{ fontSize: 13, color: colors.muted }}>Saved Outputs</Text>
+            </View>
             <Text style={{ fontSize: 13, fontWeight: "700", color: colors.text }}>{formatBytes(storageStats.outputsBytes)}</Text>
           </View>
-          <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-            <Text style={{ fontSize: 13, color: colors.muted }}>Temp Cache</Text>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.warning }} />
+              <Text style={{ fontSize: 13, color: colors.muted }}>Temp Cache</Text>
+            </View>
             <Text style={{ fontSize: 13, fontWeight: "700", color: colors.text }}>{formatBytes(storageStats.tempBytes)}</Text>
           </View>
           <TouchableOpacity
             onPress={handleClearCache}
-            style={{ backgroundColor: colors.elevated, borderRadius: 12, paddingVertical: 11, alignItems: "center" }}
+            style={{
+              backgroundColor: colors.elevated,
+              borderRadius: 12,
+              paddingVertical: 11,
+              alignItems: "center",
+              flexDirection: "row",
+              justifyContent: "center",
+              gap: 6,
+            }}
           >
+            <Feather name="trash-2" size={14} color={colors.text} />
             <Text style={{ color: colors.text, fontWeight: "600", fontSize: 13 }}>Clear Temp Cache</Text>
           </TouchableOpacity>
         </View>
@@ -316,6 +372,14 @@ export default function SettingsScreen() {
         ) : null}
 
         {savedNotice ? <Text style={{ fontSize: 12, color: colors.secondary, textAlign: "center", fontWeight: "600" }}>{savedNotice}</Text> : null}
+
+        {/* About */}
+        <View style={{ alignItems: "center", gap: 3, paddingTop: 6 }}>
+          <Text style={{ fontSize: 12, fontWeight: "700", color: colors.text }}>ConvertX v1.0.0 · 100% On-Device</Text>
+          <Text style={{ fontSize: 11, color: colors.muted, textAlign: "center" }}>
+            Media3 · PDFBox-Android · Commons Compress &amp; Junrar · ONNX Runtime
+          </Text>
+        </View>
       </ScrollView>
     </SafeAreaView>
   );

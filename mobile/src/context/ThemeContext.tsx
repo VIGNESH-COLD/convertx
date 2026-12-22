@@ -48,12 +48,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const toggleTheme = () => setMode(isDark ? "light" : "dark");
 
   const colors = {
-    bg: isDark ? "#111827" : "#F7F8FC",
-    card: isDark ? "#1F2937" : "#FFFFFF",
+    bg: isDark ? "#0F172A" : "#F7F8FC",
+    card: isDark ? "#1E293B" : "#FFFFFF",
     elevated: isDark ? "#283548" : "#EEF0F8",
-    border: isDark ? "#374151" : "#E5E7EB",
-    text: isDark ? "#F9FAFB" : "#111827",
-    muted: isDark ? "#9CA3AF" : "#6B7280",
+    border: isDark ? "#3B4A62" : "#E5E7EB",
+    text: isDark ? "#F8FAFC" : "#111827",
+    muted: isDark ? "#A8B3C5" : "#64748B",
     primary: "#6C63FF",
     secondary: "#00C2A8",
     danger: "#EF4444",

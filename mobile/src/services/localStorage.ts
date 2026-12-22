@@ -65,8 +65,13 @@ export async function cleanupStaleTempFiles(): Promise<number> {
   return removed;
 }
 
-export async function getStorageUsageBytes(): Promise<{ outputsBytes: number; tempBytes: number }> {
-  if (Platform.OS === "web") return { outputsBytes: 0, tempBytes: 0 };
+export async function getStorageUsageBytes(): Promise<{
+  outputsBytes: number;
+  tempBytes: number;
+  freeBytes: number;
+  totalBytes: number;
+}> {
+  if (Platform.OS === "web") return { outputsBytes: 0, tempBytes: 0, freeBytes: 0, totalBytes: 0 };
 
   const sumDir = async (dir: string): Promise<number> => {
     try {
@@ -90,8 +95,13 @@ export async function getStorageUsageBytes(): Promise<{ outputsBytes: number; te
     }
   };
 
-  const [outputsBytes, tempBytes] = await Promise.all([sumDir(getOutputsDir()), sumDir(getTempDir())]);
-  return { outputsBytes, tempBytes };
+  const [outputsBytes, tempBytes, freeBytes, totalBytes] = await Promise.all([
+    sumDir(getOutputsDir()),
+    sumDir(getTempDir()),
+    FileSystem.getFreeDiskStorageAsync().catch(() => 0),
+    FileSystem.getTotalDiskCapacityAsync().catch(() => 0),
+  ]);
+  return { outputsBytes, tempBytes, freeBytes, totalBytes };
 }
 
 export async function clearTempCache(): Promise<void> {

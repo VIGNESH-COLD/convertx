@@ -112,6 +112,11 @@ export default function HistoryScreen() {
             placeholderTextColor={colors.muted}
             style={{ flex: 1, color: colors.text, fontSize: 13 }}
           />
+          {search ? (
+            <TouchableOpacity onPress={() => setSearch("")}>
+              <Feather name="x" size={16} color={colors.muted} />
+            </TouchableOpacity>
+          ) : null}
         </View>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
@@ -147,14 +152,30 @@ export default function HistoryScreen() {
               borderColor: colors.border,
               padding: 36,
               alignItems: "center",
-              gap: 8,
+              gap: 10,
             }}
           >
             <Feather name="clock" size={28} color={colors.muted} />
             <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15 }}>No matching conversions</Text>
-            <Text style={{ color: colors.muted, fontSize: 12, textAlign: "center" }}>
+            <Text style={{ color: colors.muted, fontSize: 12, textAlign: "center", lineHeight: 17 }}>
               Your on-device conversion history is saved privately in local SQLite.
             </Text>
+            <TouchableOpacity
+              onPress={() => {
+                setSearch("");
+                setFilter("all");
+                router.push("/(tabs)/convert");
+              }}
+              style={{
+                marginTop: 4,
+                backgroundColor: colors.primary,
+                paddingHorizontal: 16,
+                paddingVertical: 9,
+                borderRadius: 12,
+              }}
+            >
+              <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 13 }}>Convert a File</Text>
+            </TouchableOpacity>
           </View>
         ) : (
           filtered.map((job) => (

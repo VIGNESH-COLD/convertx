@@ -9,6 +9,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
+    "test": "node --test tests/offlineEngines.test.mjs",
     "export:web": "expo export --platform web"
   },
   "dependencies": {

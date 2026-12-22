@@ -1,6 +1,10 @@
 # ConvertX — Universal File Converter
 
-A modern, cross-platform mobile application (**React Native + Expo + TypeScript + NativeWind**) powered by a modular **Python FastAPI** backend with real conversion engines (**FFmpeg**, **LibreOffice headless**, **Pandoc**, **Pillow**, **CairoSVG**, **ImageMagick**, **py7zr**, **Ghostscript**, **PyMuPDF**, **pdf2docx**).
+A modern, cross-platform mobile application (**React Native + Expo + TypeScript + NativeWind**) that runs **100% offline on Android 24/7** using **4 custom Kotlin native modules** (**AndroidX Media3**, **PDFBox-Android / PdfRenderer**, **Apache Commons Compress + XZ + Junrar**, **ONNX Runtime**), plus an optional self-hosted **Python FastAPI** backend for desktop-grade LibreOffice/FFmpeg/RAR5 conversions.
+
+### Direct Android Download (No Computer Required)
+- **Latest APK (`arm64-v8a`):** https://github.com/VIGNESH-COLD/convertx/releases/download/latest/convertx.apk
+- **Release Notes & SHA-256:** https://github.com/VIGNESH-COLD/convertx/releases/tag/latest
 
 ---
 
@@ -8,7 +12,9 @@ A modern, cross-platform mobile application (**React Native + Expo + TypeScript 
 
 ```text
 convertx/
-├── backend/                  # FastAPI + Celery + Redis + PostgreSQL + R2
+├── .github/workflows/
+│   └── build-android.yml     # Typecheck + offline tests + signed APK + SHA-256 release
+├── backend/                  # Optional FastAPI + Celery + Redis + PostgreSQL + R2
 │   ├── app/
 │   │   ├── main.py           # API entrypoint, CORS, SlowAPI rate limiting, /health
 │   │   ├── core/
