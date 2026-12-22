@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.db
+convertx_data/
+.env
+
+# Node / Expo
+node_modules/
+.expo/
+.web-build-check/
+dist/
+web-build/
+
+# OS
+.DS_Store
+*.log

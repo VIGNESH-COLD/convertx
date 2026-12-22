@@ -1,0 +1,36 @@
+services:
+  - type: web
+    name: convertx-api
+    runtime: docker
+    rootDir: backend
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: USE_CELERY
+        value: "false"
+      - key: STORAGE_BACKEND
+        value: r2
+      - key: ALLOW_GUEST_AUTH
+        value: "true"
+      - key: DATABASE_URL
+        sync: false # Set to Supabase/Neon free-tier PostgreSQL URL
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET_NAME
+        value: convertx-files
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_JWT_SECRET
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false

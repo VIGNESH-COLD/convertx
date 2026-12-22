@@ -1,0 +1,44 @@
+{
+  "expo": {
+    "name": "ConvertX",
+    "slug": "convertx",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "convertx",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "splash": {
+      "resizeMode": "contain",
+      "backgroundColor": "#111827"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.convertx.app",
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "ConvertX needs access to your photos to convert images and videos.",
+        "NSDocumentsFolderUsageDescription": "ConvertX needs access to your files to convert documents and archives."
+      }
+    },
+    "android": {
+      "package": "com.convertx.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#6C63FF"
+      },
+      "permissions": [
+        "READ_EXTERNAL_STORAGE",
+        "WRITE_EXTERNAL_STORAGE"
+      ]
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-document-picker"
+    ],
+    "extra": {
+      "apiBaseUrl": "http://localhost:8000"
+    }
+  }
+}
