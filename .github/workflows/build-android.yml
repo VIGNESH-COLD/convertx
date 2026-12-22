@@ -47,6 +47,7 @@ jobs:
         run: |
           npx expo prebuild --platform android --no-install
           sed -i 's/org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m/' android/gradle.properties
+          echo "android.kotlinVersion=1.9.24" >> android/gradle.properties
 
       - name: Build standalone Android APK
         working-directory: mobile/android
