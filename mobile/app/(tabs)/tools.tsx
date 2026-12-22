@@ -285,19 +285,40 @@ export default function ToolsScreen() {
             ) : null}
 
             {selectedTool?.id === "archive_create" ? (
-              <TextInput
-                value={textInput}
-                onChangeText={setTextInput}
-                placeholder="Archive name (e.g. my_files)"
-                placeholderTextColor={colors.muted}
-                style={{
-                  backgroundColor: colors.elevated,
-                  borderRadius: 12,
-                  padding: 12,
-                  color: colors.text,
-                  fontSize: 14,
-                }}
-              />
+              <>
+                <TextInput
+                  value={textInput}
+                  onChangeText={setTextInput}
+                  placeholder="Archive name (e.g. my_files)"
+                  placeholderTextColor={colors.muted}
+                  style={{
+                    backgroundColor: colors.elevated,
+                    borderRadius: 12,
+                    padding: 12,
+                    color: colors.text,
+                    fontSize: 14,
+                  }}
+                />
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  {["zip", "7z", "tar.gz"].map((fmt) => (
+                    <TouchableOpacity
+                      key={fmt}
+                      onPress={() => setExtraOption(fmt)}
+                      style={{
+                        flex: 1,
+                        paddingVertical: 10,
+                        borderRadius: 10,
+                        backgroundColor: extraOption === fmt ? colors.primary : colors.elevated,
+                        alignItems: "center",
+                      }}
+                    >
+                      <Text style={{ color: extraOption === fmt ? "#FFF" : colors.text, fontWeight: "700" }}>
+                        {fmt.toUpperCase()}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </>
             ) : null}
 
             {selectedTool?.id === "pdf_protect" || selectedTool?.id === "pdf_unlock" ? (

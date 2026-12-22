@@ -58,13 +58,13 @@ export default function SettingsScreen() {
     "Audio → MP4 Cover",
     "PDF Merge / Split / Compress",
     "PDF AES-256 Protect / Unlock",
-    "PDF → PNG / JPG / TXT",
+    "PDF → PNG / JPG / TXT / DOCX",
+    "DOCX & EPUB ↔ HTML/PDF/TXT",
+    "ZIP ↔ 7Z ↔ TAR ↔ TAR.GZ",
     "Images (JPG/PNG/WebP/HEIC/AVIF/BMP/ICO)",
     "Images → PDF",
     "Excel (XLSX ↔ CSV/JSON/PDF)",
     "Data (JSON ↔ CSV ↔ XML)",
-    "Markdown / HTML / TXT → PDF",
-    "ZIP Create & Extract",
     "QR Code (SVG)",
     "SQLite History",
   ];
@@ -109,13 +109,13 @@ export default function SettingsScreen() {
           <Text style={{ fontSize: 12, color: colors.muted, lineHeight: 17 }}>
             {engineMode === "local"
               ? "Runs completely inside your phone with no server, no login, and no internet required."
-              : "Connects to a self-hosted FastAPI backend for LibreOffice, FFmpeg, Ghostscript, 7Z & RAR."}
+              : "Connects to a self-hosted FastAPI backend for LibreOffice, FFmpeg, Ghostscript & RAR."}
           </Text>
         </View>
 
         {/* Active On-Device Engines */}
         <View style={{ backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.border, padding: 16, gap: 10 }}>
-          <Text style={{ fontSize: 15, fontWeight: "700", color: colors.text }}>Active On-Device Engines (Phase 2)</Text>
+          <Text style={{ fontSize: 15, fontWeight: "700", color: colors.text }}>Active On-Device Engines (Phase 3)</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
             {localCapabilitiesList.map((label) => (
               <View
@@ -136,7 +136,7 @@ export default function SettingsScreen() {
             ))}
           </View>
           <Text style={{ fontSize: 11, color: colors.muted }}>
-            Coming next in Phase 3: 7Z/TAR/TAR.GZ archives &amp; lightweight DOCX/EPUB conversion.
+            All core on-device categories active offline 24/7 — zero server required.
           </Text>
         </View>
 

@@ -22,7 +22,9 @@ const DISALLOWED_EXTENSIONS = new Set([
 export const MAX_LOCAL_FILE_BYTES = 250 * 1024 * 1024; // 250 MB safety cap for mobile media
 
 function extractExtension(filename: string): string {
-  const parts = (filename || "").toLowerCase().split(".");
+  const lower = (filename || "").toLowerCase();
+  if (lower.endsWith(".tar.gz") || lower.endsWith(".tgz")) return "tar.gz";
+  const parts = lower.split(".");
   if (parts.length < 2) return "";
   return normalizeFormat(parts[parts.length - 1]);
 }
@@ -96,6 +98,17 @@ function detectFromHeaderBytes(bytes: Uint8Array, claimedExt: string): { format:
   if (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) {
     return { format: "pdf", method: "signature" };
   }
+  // 7Z (37 7A BC AF 27 1C)
+  if (
+    bytes.length >= 6 &&
+    bytes[0] === 0x37 && bytes[1] === 0x7a && bytes[2] === 0xbc && bytes[3] === 0xaf && bytes[4] === 0x27 && bytes[5] === 0x1c
+  ) {
+    return { format: "7z", method: "signature" };
+  }
+  // GZIP / TAR.GZ (1F 8B 08)
+  if (bytes[0] === 0x1f && bytes[1] === 0x8b && bytes[2] === 0x08) {
+    return { format: "tar.gz", method: "signature" };
+  }
   // Audio (FLAC / OGG / MP3 ID3)
   if (bytes[0] === 0x66 && bytes[1] === 0x4c && bytes[2] === 0x61 && bytes[3] === 0x43) {
     return { format: "flac", method: "signature" };
@@ -110,10 +123,11 @@ function detectFromHeaderBytes(bytes: Uint8Array, claimedExt: string): { format:
   if (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) {
     return { format: claimedExt === "webm" ? "webm" : "mkv", method: "signature" };
   }
-  // ZIP / XLSX / DOCX container (PK..)
+  // ZIP / XLSX / DOCX / EPUB container (PK..)
   if (bytes[0] === 0x50 && bytes[1] === 0x4b && (bytes[2] === 0x03 || bytes[2] === 0x05)) {
     if (claimedExt === "xlsx") return { format: "xlsx", method: "zip+extension" };
     if (claimedExt === "docx") return { format: "docx", method: "zip+extension" };
+    if (claimedExt === "epub") return { format: "epub", method: "zip+extension" };
     return { format: "zip", method: "signature" };
   }
   // ISO BMFF (HEIC / AVIF / M4A / MOV / MP4)
@@ -159,7 +173,7 @@ export async function validateAndRegisterLocalFile(file: PickedLocalFile): Promi
       const bytes = base64ToBytes(headB64, 64);
       const sig = detectFromHeaderBytes(bytes, claimedExt);
       if (sig) {
-        if (claimedExt && claimedExt !== sig.format && !["zip", "xlsx", "docx"].includes(sig.format)) {
+        if (claimedExt && claimedExt !== sig.format && !["zip", "xlsx", "docx", "epub"].includes(sig.format)) {
           warning = `Extension (.${claimedExt}) differs from file signature (${sig.format.toUpperCase()}). Using ${sig.format.toUpperCase()}.`;
         }
         detectedFormat = sig.format;

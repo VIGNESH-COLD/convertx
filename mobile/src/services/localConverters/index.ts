@@ -10,10 +10,18 @@ import {
   imagesToPdfLocally,
   LocalConvertResult,
 } from "@/services/localConverters/imageConverter";
+import { convertDocxLocally, convertEpubLocally, textToDocxLocally } from "@/services/localConverters/officeConverter";
 import { generateQrSvgLocally } from "@/services/localConverters/qrGenerator";
 import { saveLocalJob } from "@/services/localDb";
 import { checkFreeDiskSpace, ensureLocalDirs, uniqueOutputUri } from "@/services/localStorage";
 import { ConversionJob, UploadedFile } from "@/types/api";
+import {
+  convertArchiveNative,
+  createArchiveNative,
+  extractArchiveNative,
+  isArchiveModuleAvailable,
+  subscribeArchiveProgress,
+} from "../../../modules/convertx-archive";
 import {
   audioToMp4Native,
   convertImageAdvancedNative,
@@ -38,7 +46,9 @@ import {
 export type ProgressCallback = (pct: number, msg: string) => void;
 
 function stemOf(filename: string): string {
-  return (filename || "output").replace(/\.[^.]+$/, "") || "output";
+  const name = filename || "output";
+  if (name.toLowerCase().endsWith(".tar.gz")) return name.slice(0, -7) || "output";
+  return name.replace(/\.[^.]+$/, "") || "output";
 }
 
 function resolutionToHeight(res: unknown): number {
@@ -120,8 +130,23 @@ export async function runLocalConversionJob(
     await checkFreeDiskSpace(Math.max(file.size_bytes * 2, 1024 * 1024));
     let res: LocalConvertResult;
 
+    // === ARCHIVES (Native Commons Compress + XZ) ===
+    if (["zip", "7z", "tar", "tar.gz"].includes(src) && ["zip", "7z", "tar", "tar.gz"].includes(tgt)) {
+      if (!isArchiveModuleAvailable) {
+        throw new Error("Native archive conversion requires the ConvertX Android APK.");
+      }
+      const outName = `${stem}.${tgt}`;
+      const outUri = uniqueOutputUri(outName);
+      const unsub = subscribeArchiveProgress((e) => onProgress?.(e.progress, e.message || "Processing archive..."));
+      try {
+        const r = await convertArchiveNative(inputUri, outUri, src, tgt);
+        res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: tgt };
+      } finally {
+        unsub();
+      }
+    }
     // === VIDEO (Hardware Media3 Transformer) ===
-    if (["mp4", "mov", "mkv", "webm", "avi"].includes(src)) {
+    else if (["mp4", "mov", "mkv", "webm", "avi"].includes(src)) {
       if (!isMediaModuleAvailable) {
         throw new Error("Hardware video conversion requires the ConvertX Android APK.");
       }
@@ -167,7 +192,7 @@ export async function runLocalConversionJob(
         unsub();
       }
     }
-    // === PDF -> PNG / JPG / TXT (Native PdfRenderer + PDFBox-Android) ===
+    // === PDF -> PNG / JPG / TXT / DOCX (Native PdfRenderer + PDFBox-Android + docx) ===
     else if (src === "pdf") {
       if (!isPdfModuleAvailable) {
         throw new Error("Native PDF conversion requires the ConvertX Android APK.");
@@ -178,10 +203,22 @@ export async function runLocalConversionJob(
       if (tgt === "txt") {
         const r = await pdfToTextNative(inputUri, outUri);
         res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: "txt" };
+      } else if (tgt === "docx") {
+        const tmpTxt = uniqueOutputUri(`${stem}_extract.txt`);
+        const r = await pdfToTextNative(inputUri, tmpTxt);
+        const extracted = await FileSystem.readAsStringAsync(r.uri, { encoding: FileSystem.EncodingType.UTF8 });
+        await FileSystem.deleteAsync(r.uri, { idempotent: true });
+        res = await textToDocxLocally(extracted, file.original_filename, "txt", onProgress);
       } else {
         const r = await pdfToImageNative(inputUri, outUri, tgt === "jpg" ? "jpg" : "png", 0, 150);
         res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: tgt };
       }
+    }
+    // === DOCX / EPUB (mammoth + jszip + expo-print) ===
+    else if (src === "docx") {
+      res = await convertDocxLocally(inputUri, file.original_filename, tgt, onProgress);
+    } else if (src === "epub") {
+      res = await convertEpubLocally(inputUri, file.original_filename, tgt, onProgress);
     }
     // === IMAGES ===
     else if (["jpg", "png", "webp", "bmp", "heic", "avif", "tiff", "gif"].includes(src)) {
@@ -221,9 +258,14 @@ export async function runLocalConversionJob(
     else if (["json", "xml", "csv", "xlsx"].includes(src)) {
       res = await convertDataOrSpreadsheetLocally(inputUri, file.original_filename, src, tgt, onProgress);
     }
-    // === MARKDOWN / HTML / TXT ===
+    // === MARKDOWN / HTML / TXT -> HTML / PDF / TXT / DOCX ===
     else if (["md", "txt", "html"].includes(src)) {
-      res = await convertTextDocFileLocally(inputUri, file.original_filename, src, tgt, onProgress);
+      if (tgt === "docx") {
+        const rawText = await FileSystem.readAsStringAsync(inputUri, { encoding: FileSystem.EncodingType.UTF8 });
+        res = await textToDocxLocally(rawText, file.original_filename, src, onProgress);
+      } else {
+        res = await convertTextDocFileLocally(inputUri, file.original_filename, src, tgt, onProgress);
+      }
     } else {
       throw new Error(
         `On-device conversion for ${src.toUpperCase()} → ${tgt.toUpperCase()} requires the optional Cloud Backend in Settings.`
@@ -285,15 +327,17 @@ export async function runLocalToolJob(
   const targetHint =
     toolId === "qr_generate"
       ? "svg"
-      : toolId === "archive_create" || toolId === "pdf_to_images"
-        ? "zip"
-        : toolId === "archive_extract"
-          ? "txt"
-          : toolId === "video_compress"
-            ? "mp4"
-            : toolId === "image_compress"
-              ? "jpg"
-              : "pdf";
+      : toolId === "archive_create"
+        ? String(options.target_format || "zip")
+        : toolId === "pdf_to_images"
+          ? "zip"
+          : toolId === "archive_extract"
+            ? "txt"
+            : toolId === "video_compress"
+              ? "mp4"
+              : toolId === "image_compress"
+                ? "jpg"
+                : "pdf";
 
   const job: ConversionJob = {
     id: jobId,
@@ -311,6 +355,7 @@ export async function runLocalToolJob(
 
   const unsubPdf = subscribePdfProgress((e) => onProgress?.(e.progress, e.message || "Processing PDF..."));
   const unsubMedia = subscribeMediaProgress((e) => onProgress?.(e.progress, e.message || "Encoding video..."));
+  const unsubArc = subscribeArchiveProgress((e) => onProgress?.(e.progress, e.message || "Processing archive..."));
 
   try {
     let res: LocalConvertResult;
@@ -371,10 +416,33 @@ export async function runLocalToolJob(
     } else if (toolId === "qr_generate") {
       res = await generateQrSvgLocally(String(options.content || ""));
     } else if (toolId === "archive_create") {
-      res = await createZipArchiveLocally(files, String(options.archive_name || "convertx_bundle"), onProgress);
+      const fmt = normalizeFormat(String(options.target_format || "zip"));
+      const archName = String(options.archive_name || "convertx_bundle").replace(/\.(zip|7z|tar\.gz|tar)$/i, "") || "convertx_bundle";
+      if (isArchiveModuleAvailable) {
+        const outName = `${archName}.${fmt}`;
+        const r = await createArchiveNative(
+          files.map((f) => f.uri),
+          files.map((f) => f.name),
+          uniqueOutputUri(outName),
+          fmt
+        );
+        res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: fmt };
+      } else {
+        res = await createZipArchiveLocally(files, archName, onProgress);
+      }
     } else if (toolId === "archive_extract") {
-      if (!files[0]) throw new Error("Please select a ZIP file.");
-      res = await inspectAndExtractZipLocally(files[0].uri, files[0].name, onProgress);
+      if (!files[0]) throw new Error("Please select an archive file.");
+      const lower = files[0].name.toLowerCase();
+      const srcFmt = lower.endsWith(".tar.gz") || lower.endsWith(".tgz")
+        ? "tar.gz"
+        : normalizeFormat(files[0].name.split(".").pop() || "zip");
+      if (isArchiveModuleAvailable && ["zip", "7z", "tar", "tar.gz"].includes(srcFmt)) {
+        const outName = `${primaryStem}_contents.txt`;
+        const r = await extractArchiveNative(files[0].uri, uniqueOutputUri(outName), srcFmt, files[0].name);
+        res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: "txt" };
+      } else {
+        res = await inspectAndExtractZipLocally(files[0].uri, files[0].name, onProgress);
+      }
     } else if (toolId === "text_to_pdf") {
       const content = String(options.content || "");
       if (!content.trim()) throw new Error("Please enter text or Markdown content.");
@@ -416,5 +484,6 @@ export async function runLocalToolJob(
   } finally {
     unsubPdf();
     unsubMedia();
+    unsubArc();
   }
 }

@@ -1,13 +1,20 @@
 import { CapabilitiesResponse, CategoryItem, FormatInfo, PopularConversion, SmartPreset, SpecialTool } from "@/types/api";
 
 /**
- * Bundled single source of truth for ConvertX 100% on-device capabilities (Phase 1 + Phase 2).
+ * Bundled single source of truth for ConvertX 100% on-device capabilities (Phases 1–3).
  * Every conversion pair listed in LOCAL_CONVERSION_MATRIX maps to a real working
- * local engine (JS/Expo or native Kotlin Media3 / PDFBox-Android / PdfRenderer).
+ * local engine (JS/Expo or native Kotlin Media3 / PDFBox-Android / PdfRenderer / Commons Compress).
  */
 export const FORMAT_INFO: Record<string, FormatInfo> = {
   // Documents & Text
   pdf: { category: "document", name: "PDF", mime: "application/pdf", ext: ".pdf" },
+  docx: {
+    category: "document",
+    name: "Word (DOCX)",
+    mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ext: ".docx",
+  },
+  epub: { category: "document", name: "EPUB", mime: "application/epub+zip", ext: ".epub" },
   txt: { category: "document", name: "Plain Text", mime: "text/plain", ext: ".txt" },
   html: { category: "document", name: "HTML", mime: "text/html", ext: ".html" },
   md: { category: "document", name: "Markdown", mime: "text/markdown", ext: ".md" },
@@ -42,18 +49,14 @@ export const FORMAT_INFO: Record<string, FormatInfo> = {
   m4a: { category: "audio", name: "M4A", mime: "audio/mp4", ext: ".m4a" },
   flac: { category: "audio", name: "FLAC", mime: "audio/flac", ext: ".flac" },
   ogg: { category: "audio", name: "OGG", mime: "audio/ogg", ext: ".ogg" },
-  // Archives
+  // Archives (Apache Commons Compress + XZ)
   zip: { category: "archive", name: "ZIP", mime: "application/zip", ext: ".zip" },
+  "7z": { category: "archive", name: "7Z", mime: "application/x-7z-compressed", ext: ".7z" },
+  tar: { category: "archive", name: "TAR", mime: "application/x-tar", ext: ".tar" },
+  "tar.gz": { category: "archive", name: "TAR.GZ", mime: "application/gzip", ext: ".tar.gz" },
   // Data / Other
   json: { category: "other", name: "JSON", mime: "application/json", ext: ".json" },
   xml: { category: "other", name: "XML", mime: "application/xml", ext: ".xml" },
-  // Cloud-optional Office
-  docx: {
-    category: "document",
-    name: "Word (DOCX)",
-    mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    ext: ".docx",
-  },
 };
 
 export const EXTENSION_ALIASES: Record<string, string> = {
@@ -68,13 +71,15 @@ export const EXTENSION_ALIASES: Record<string, string> = {
   xls: "xlsx",
   wave: "wav",
   mpga: "mp3",
+  tgz: "tar.gz",
+  gz: "tar.gz",
 };
 
 /**
- * Strictly supported 100% on-device conversions (Phase 1 + Phase 2 Native Android).
+ * Strictly supported 100% on-device conversions (Phases 1–3).
  */
 export const LOCAL_CONVERSION_MATRIX: Record<string, string[]> = {
-  // Images (expo-image-manipulator + native ImageDecoder / Bitmap BMP & ICO writers)
+  // Images
   jpg: ["png", "webp", "bmp", "ico", "pdf"],
   png: ["jpg", "webp", "bmp", "ico", "pdf"],
   webp: ["jpg", "png", "bmp", "ico", "pdf"],
@@ -83,33 +88,43 @@ export const LOCAL_CONVERSION_MATRIX: Record<string, string[]> = {
   avif: ["jpg", "png", "webp", "bmp", "ico", "pdf"],
   tiff: ["jpg", "png", "webp", "pdf"],
   gif: ["png", "jpg", "webp", "bmp", "pdf"],
-  // PDF (native PdfRenderer + PDFBox-Android)
-  pdf: ["png", "jpg", "txt"],
-  // Documents & Text (marked + SheetJS + expo-print)
-  md: ["html", "pdf", "txt"],
-  txt: ["html", "pdf"],
-  html: ["pdf", "txt"],
+  // PDF (native PdfRenderer + PDFBox-Android + docx builder)
+  pdf: ["png", "jpg", "txt", "docx"],
+  // Documents & eBooks
+  docx: ["html", "pdf", "txt"],
+  epub: ["html", "pdf", "txt"],
+  md: ["html", "pdf", "docx", "txt"],
+  txt: ["html", "pdf", "docx"],
+  html: ["pdf", "docx", "txt"],
   xlsx: ["csv", "json", "txt", "html", "pdf"],
   csv: ["xlsx", "json", "xml", "html", "pdf", "txt"],
-  // Data (fast-xml-parser + SheetJS)
+  // Data
   json: ["csv", "xml", "xlsx", "txt"],
   xml: ["json", "csv", "txt"],
-  // Video (Hardware-accelerated AndroidX Media3 Transformer)
+  // Video (Hardware Media3 Transformer)
   mp4: ["mp4", "m4a", "aac"],
   mov: ["mp4", "m4a", "aac"],
   mkv: ["mp4", "m4a", "aac"],
   webm: ["mp4", "m4a", "aac"],
   avi: ["mp4", "m4a", "aac"],
-  // Audio -> MP4 (Canvas waveform card + Media3 H.264/AAC muxer) & M4A transcode
+  // Audio
   mp3: ["m4a", "mp4"],
   wav: ["m4a", "mp4"],
   aac: ["m4a", "mp4"],
   m4a: ["mp4"],
   flac: ["m4a", "mp4"],
   ogg: ["m4a", "mp4"],
+  // Archives (Native Commons Compress + XZ)
+  zip: ["7z", "tar", "tar.gz"],
+  "7z": ["zip", "tar", "tar.gz"],
+  tar: ["zip", "7z", "tar.gz"],
+  "tar.gz": ["zip", "7z", "tar"],
 };
 
 export const LOCAL_LIMITATIONS: Record<string, string> = {
+  "pdf->docx": "On-device text reconstruction preserves selectable text & paragraphs. Complex multi-column layouts/tables may differ from desktop LibreOffice.",
+  "docx->pdf": "Converts headings, formatting, lists, and tables via mammoth + Android print engine; exact page breaks/custom fonts may vary.",
+  "html->docx": "Exports readable text paragraphs; complex CSS styling is simplified.",
   "heic->jpg": "Uses Android native ImageDecoder (Android 10+ recommended).",
   "avif->jpg": "Uses Android native ImageDecoder (Android 12+ recommended).",
   "gif->png": "Exports the first frame as a static PNG image.",
@@ -124,6 +139,7 @@ export const LOCAL_LIMITATIONS: Record<string, string> = {
   "wav->mp4": "Generates a ConvertX waveform card video paired with your audio track.",
   "xlsx->pdf": "Renders the active worksheet as a clean HTML table PDF on-device.",
   "csv->pdf": "Renders up to 500 rows cleanly as a paginated PDF table on-device.",
+  "zip->7z": "7Z compression uses pure-Java LZMA2; very large archives may take longer on mobile CPUs.",
 };
 
 export const LOCAL_PRESETS: SmartPreset[] = [
@@ -134,20 +150,20 @@ export const LOCAL_PRESETS: SmartPreset[] = [
 
 export const LOCAL_CATEGORIES: CategoryItem[] = [
   {
+    id: "document",
+    title: "Documents",
+    subtitle: "PDF, DOCX, EPUB, XLSX, MD",
+    icon: "file-text",
+    color: "#6C63FF",
+    formats: ["pdf", "docx", "epub", "xlsx", "csv", "md", "html", "txt"],
+  },
+  {
     id: "image",
     title: "Images",
     subtitle: "JPG, PNG, WebP, HEIC, BMP, ICO",
     icon: "image",
     color: "#00C2A8",
     formats: ["jpg", "png", "webp", "heic", "avif", "bmp", "ico", "gif"],
-  },
-  {
-    id: "document",
-    title: "Documents",
-    subtitle: "PDF, XLSX, CSV, MD, HTML, TXT",
-    icon: "file-text",
-    color: "#6C63FF",
-    formats: ["pdf", "md", "html", "txt", "xlsx", "csv"],
   },
   {
     id: "video",
@@ -168,10 +184,10 @@ export const LOCAL_CATEGORIES: CategoryItem[] = [
   {
     id: "archive",
     title: "Archives",
-    subtitle: "Create & Extract ZIP offline",
+    subtitle: "ZIP ↔ 7Z ↔ TAR ↔ TAR.GZ",
     icon: "archive",
     color: "#3B82F6",
-    formats: ["zip"],
+    formats: ["zip", "7z", "tar", "tar.gz"],
   },
   {
     id: "other",
@@ -184,18 +200,18 @@ export const LOCAL_CATEGORIES: CategoryItem[] = [
 ];
 
 export const LOCAL_POPULAR: PopularConversion[] = [
+  { id: "pdf-docx", source: "pdf", target: "docx", label: "PDF to Word", category: "document" },
+  { id: "docx-pdf", source: "docx", target: "pdf", label: "Word to PDF", category: "document" },
+  { id: "zip-7z", source: "zip", target: "7z", label: "ZIP to 7Z", category: "archive" },
+  { id: "epub-pdf", source: "epub", target: "pdf", label: "EPUB to PDF", category: "document" },
   { id: "mp4-m4a", source: "mp4", target: "m4a", label: "Video to Audio", category: "video" },
   { id: "mp4-mp4", source: "mp4", target: "mp4", label: "Compress Video", category: "video" },
   { id: "pdf-png", source: "pdf", target: "png", label: "PDF to PNG", category: "document" },
-  { id: "pdf-txt", source: "pdf", target: "txt", label: "PDF to Text", category: "document" },
   { id: "jpg-webp", source: "jpg", target: "webp", label: "JPG to WebP", category: "image" },
   { id: "png-ico", source: "png", target: "ico", label: "PNG to ICO", category: "image" },
-  { id: "jpg-pdf", source: "jpg", target: "pdf", label: "Image to PDF", category: "image" },
   { id: "mp3-mp4", source: "mp3", target: "mp4", label: "Audio to MP4", category: "audio" },
   { id: "xlsx-csv", source: "xlsx", target: "csv", label: "Excel to CSV", category: "document" },
-  { id: "md-pdf", source: "md", target: "pdf", label: "Markdown to PDF", category: "document" },
   { id: "json-csv", source: "json", target: "csv", label: "JSON to CSV", category: "other" },
-  { id: "xml-json", source: "xml", target: "json", label: "XML to JSON", category: "other" },
 ];
 
 export const LOCAL_TOOLS: SpecialTool[] = [
@@ -270,6 +286,26 @@ export const LOCAL_TOOLS: SpecialTool[] = [
     icon: "file-plus",
   },
   {
+    id: "archive_create",
+    title: "Create Archive",
+    description: "Bundle files into ZIP, 7Z, or TAR.GZ on device",
+    category: "archive",
+    multiple: true,
+    accepted: ["*"],
+    output: "zip",
+    icon: "package",
+  },
+  {
+    id: "archive_extract",
+    title: "Extract Archive",
+    description: "Safely unpack ZIP, 7Z, TAR, or TAR.GZ offline",
+    category: "archive",
+    multiple: false,
+    accepted: ["zip", "7z", "tar", "tar.gz"],
+    output: "txt",
+    icon: "folder-open",
+  },
+  {
     id: "video_compress",
     title: "Compress Video",
     description: "Hardware Media3 compression (720p H.264/AAC)",
@@ -298,26 +334,6 @@ export const LOCAL_TOOLS: SpecialTool[] = [
     accepted: [],
     output: "svg",
     icon: "grid",
-  },
-  {
-    id: "archive_create",
-    title: "Create ZIP Archive",
-    description: "Bundle multiple files into a single ZIP on-device",
-    category: "archive",
-    multiple: true,
-    accepted: ["*"],
-    output: "zip",
-    icon: "package",
-  },
-  {
-    id: "archive_extract",
-    title: "Extract ZIP",
-    description: "Safely unpack a ZIP archive with bomb protection",
-    category: "archive",
-    multiple: false,
-    accepted: ["zip"],
-    output: "txt",
-    icon: "folder-open",
   },
   {
     id: "text_to_pdf",
@@ -356,6 +372,7 @@ export const LOCAL_CAPABILITIES: CapabilitiesResponse = {
 
 export function normalizeFormat(fmt: string): string {
   const cleaned = (fmt || "").trim().toLowerCase().replace(/^\./, "");
+  if (cleaned.endsWith(".gz")) return "tar.gz";
   return EXTENSION_ALIASES[cleaned] || cleaned;
 }
 

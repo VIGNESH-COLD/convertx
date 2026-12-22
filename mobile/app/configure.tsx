@@ -243,11 +243,11 @@ export default function ConfigureScreen() {
         {compatibleTargets.length === 0 ? (
           <View style={{ backgroundColor: "#F59E0B1A", borderRadius: 14, padding: 14, gap: 4 }}>
             <Text style={{ color: colors.warning, fontWeight: "700", fontSize: 13 }}>
-              Format not yet in Phase 1 offline pack
+              Format not available on device yet
             </Text>
             <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 17 }}>
               {engineMode === "local"
-                ? `On-device ${primaryFile.detected_format.toUpperCase()} conversion is planned for Phase 2 (Media3/PDFBox). Currently supported offline: JPG, PNG, WebP, HEIC, GIF, BMP, XLSX, CSV, JSON, XML, MD, HTML & TXT.`
+                ? `On-device ${primaryFile.detected_format.toUpperCase()} conversion is not yet supported locally (e.g. RAR/DOC/PPTX/ODT). Switch to Optional Cloud Backend in Settings for legacy desktop formats.`
                 : "Selected files do not share a common supported output format."}
             </Text>
           </View>
