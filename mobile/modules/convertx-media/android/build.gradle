@@ -16,6 +16,9 @@ android {
     versionName "1.0.0"
   }
   packagingOptions {
+    pickFirsts += [
+      "**/libc++_shared.so"
+    ]
     resources {
       excludes += [
         "META-INF/DEPENDENCIES",
@@ -35,4 +38,8 @@ dependencies {
   implementation "androidx.media3:media3-transformer:$media3Version"
   implementation "com.caverock:androidsvg-aar:1.4"
   implementation "net.sourceforge.javaflacencoder:java-flac-encoder:0.3.7"
+  // Full GPL FFmpeg 7.1.5 (16 KB aligned, SDK 35) — libx264, libx265, libvpx, libaom/AVIF,
+  // libmp3lame, libvorbis, libopus, flac, tiff, webp, gif, etc.
+  implementation "dev.ffmpegkit-maintained:ffmpeg-kit-full-gpl:7.1.7"
+  implementation "com.arthenica:smart-exception-java:0.2.1"
 }

@@ -130,10 +130,30 @@ function detectFromHeaderBytes(bytes: Uint8Array, claimedExt: string): { format:
   if (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) {
     return { format: claimedExt === "webm" ? "webm" : "mkv", method: "signature" };
   }
-  // ZIP / XLSX / DOCX / EPUB container (PK..)
+  // ICO (00 00 01 00)
+  if (bytes[0] === 0x00 && bytes[1] === 0x00 && bytes[2] === 0x01 && bytes[3] === 0x00) {
+    return { format: "ico", method: "signature" };
+  }
+  // RTF ({\rtf)
+  if (bytes[0] === 0x7b && bytes[1] === 0x5c && bytes[2] === 0x72 && bytes[3] === 0x74) {
+    return { format: "rtf", method: "signature" };
+  }
+  // OLE2 Compound File Binary (.doc, .ppt, .xls)
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0 &&
+    bytes[4] === 0xa1 && bytes[5] === 0xb1 && bytes[6] === 0x1a && bytes[7] === 0xe1
+  ) {
+    if (claimedExt === "ppt") return { format: "ppt", method: "ole2+extension" };
+    if (claimedExt === "xls" || claimedExt === "xlsx") return { format: "xlsx", method: "ole2+extension" };
+    return { format: "doc", method: "ole2+extension" };
+  }
+  // ZIP / XLSX / DOCX / PPTX / ODT / EPUB container (PK..)
   if (bytes[0] === 0x50 && bytes[1] === 0x4b && (bytes[2] === 0x03 || bytes[2] === 0x05)) {
     if (claimedExt === "xlsx") return { format: "xlsx", method: "zip+extension" };
     if (claimedExt === "docx") return { format: "docx", method: "zip+extension" };
+    if (claimedExt === "pptx") return { format: "pptx", method: "zip+extension" };
+    if (claimedExt === "odt") return { format: "odt", method: "zip+extension" };
     if (claimedExt === "epub") return { format: "epub", method: "zip+extension" };
     return { format: "zip", method: "signature" };
   }

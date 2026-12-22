@@ -1,12 +1,15 @@
+import * as FileSystem from "expo-file-system";
 import QRCode from "qrcode";
 
 import { writeTextOutput } from "@/services/localConverters/dataConverter";
 import { LocalConvertResult } from "@/services/localConverters/imageConverter";
+import { uniqueOutputUri } from "@/services/localStorage";
+import { isMediaModuleAvailable, renderSvgNative } from "../../../modules/convertx-media";
 
 export function generateQrSvgMarkup(
   content: string,
-  fg = "#242521",
-  bg = "#FAF9F5",
+  fg = "#14201B",
+  bg = "#FFFFFF",
   margin = 4
 ): string {
   const trimmed = (content || "").trim();
@@ -28,7 +31,7 @@ export function generateQrSvgMarkup(
   }
 
   return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${viewSize} ${viewSize}" width="512" height="512" shape-rendering="crispEdges">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${viewSize} ${viewSize}" width="1024" height="1024" shape-rendering="crispEdges">
   <rect width="${viewSize}" height="${viewSize}" fill="${bg}" />
   <g fill="${fg}">
     ${rects.join("")}
@@ -38,9 +41,30 @@ export function generateQrSvgMarkup(
 
 export async function generateQrSvgLocally(
   content: string,
-  fg = "#242521",
-  bg = "#FAF9F5"
+  fg = "#14201B",
+  bg = "#FFFFFF"
 ): Promise<LocalConvertResult> {
   const svg = generateQrSvgMarkup(content, fg, bg);
   return writeTextOutput(svg, "convertx_qr.svg", "image/svg+xml", "svg");
+}
+
+export async function generateQrLocally(
+  content: string,
+  targetFormat: "svg" | "png" | "jpg" = "svg"
+): Promise<LocalConvertResult> {
+  const fmt = targetFormat === "png" || targetFormat === "jpg" ? targetFormat : "svg";
+  const svgRes = await generateQrSvgLocally(content);
+  if (fmt === "svg") return svgRes;
+
+  if (!isMediaModuleAvailable) {
+    throw new Error("QR PNG/JPG export requires the ConvertX Android APK (use SVG on web).");
+  }
+  const outName = `convertx_qr.${fmt}`;
+  const outUri = uniqueOutputUri(outName);
+  try {
+    const rendered = await renderSvgNative(svgRes.uri, outUri, fmt, 95, 1024);
+    return { uri: rendered.uri, filename: outName, sizeBytes: rendered.sizeBytes, format: fmt };
+  } finally {
+    await FileSystem.deleteAsync(svgRes.uri, { idempotent: true });
+  }
 }

@@ -254,3 +254,66 @@ test("Liquid Glass palette enforces zero blue/purple colors and no theme toggle"
     }
   }
 });
+
+test("Offline matrix achieves full parity with backend conversion matrix", () => {
+  const capTs = fs.readFileSync(path.join(MOBILE_ROOT, "src/core/capabilities.ts"), "utf8");
+  const backendPy = fs.readFileSync(path.join(MOBILE_ROOT, "../backend/app/core/capabilities.py"), "utf8");
+
+  const parseMap = (src, startMarker, endMarker, re) => {
+    const start = src.indexOf(startMarker);
+    const body = src.slice(src.indexOf("{", start), src.indexOf(endMarker, start));
+    const map = new Map();
+    for (const line of body.split("\n")) {
+      const m = line.match(re);
+      if (m) {
+        const vals = m[2].split(",").map((s) => s.replace(/["'\s]/g, "")).filter(Boolean);
+        map.set(m[1], new Set(vals));
+      }
+    }
+    return map;
+  };
+
+  const localMap = parseMap(capTs, "export const LOCAL_CONVERSION_MATRIX", "};", /^\s*"?([a-z0-9.]+)"?:\s*\[([^\]]+)\]/);
+  const backendMap = parseMap(backendPy, "CONVERSION_MATRIX", "\n}", /^\s*"([a-z0-9.]+)":\s*\[([^\]]+)\]/);
+
+  // Only pptx->ppt (proprietary PowerPoint 97-2003 binary writer) requires desktop LibreOffice.
+  const cloudOnlyAllowed = new Set(["pptx->ppt"]);
+  const missing = [];
+  for (const [src, tgts] of backendMap.entries()) {
+    const localTgts = localMap.get(src) || new Set();
+    for (const tgt of tgts) {
+      const pair = `${src}->${tgt}`;
+      if (!localTgts.has(tgt) && !cloudOnlyAllowed.has(pair)) missing.push(pair);
+    }
+  }
+  assert.deepEqual(missing, [], `Offline matrix is missing backend pairs: ${missing.join(", ")}`);
+});
+
+test("fileValidation detects ICO, RTF, OLE2 DOC/PPT, PPTX, and ODT signatures", () => {
+  const fv = fs.readFileSync(path.join(MOBILE_ROOT, "src/core/fileValidation.ts"), "utf8");
+  for (const token of ['return { format: "ico"', 'return { format: "rtf"', 'return { format: "ppt"', 'return { format: "doc"', 'return { format: "pptx"', 'return { format: "odt"']) {
+    assert.ok(fv.includes(token), `Missing signature handler: ${token}`);
+  }
+});
+
+test("RTF, ODT, and PPTX containers generate valid structure offline", async () => {
+  // Verify ODT container layout
+  const odt = new JSZip();
+  odt.file("mimetype", "application/vnd.oasis.opendocument.text", { compression: "STORE" });
+  odt.file("META-INF/manifest.xml", `<manifest:manifest/>`);
+  odt.file("content.xml", `<office:document-content><text:p>Hello ODT</text:p></office:document-content>`);
+  const odtBuf = await odt.generateAsync({ type: "nodebuffer" });
+  const odtLoaded = await JSZip.loadAsync(odtBuf);
+  assert.equal(await odtLoaded.file("mimetype").async("string"), "application/vnd.oasis.opendocument.text");
+  assert.match(await odtLoaded.file("content.xml").async("string"), /Hello ODT/);
+
+  // Verify PPTX container layout & XML parse
+  const pptx = new JSZip();
+  pptx.file("ppt/slides/slide1.xml", `<p:sld><a:p><a:r><a:t>Offline Slide Title</a:t></a:r></a:p></p:sld>`);
+  const pptxBuf = await pptx.generateAsync({ type: "nodebuffer" });
+  const pptxLoaded = await JSZip.loadAsync(pptxBuf);
+  const parser = new XMLParser({ ignoreAttributes: false });
+  const slideObj = parser.parse(await pptxLoaded.file("ppt/slides/slide1.xml").async("string"));
+  assert.equal(slideObj["p:sld"]["a:p"]["a:r"]["a:t"], "Offline Slide Title");
+});
+

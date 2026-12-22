@@ -202,7 +202,7 @@ export default function ConvertScreen() {
                     Tap to choose files
                   </Text>
                   <Text style={{ fontFamily: FONT.regular, fontSize: 12, color: COLORS.soft, textAlign: "center", lineHeight: 17 }}>
-                    PDF, DOCX, EPUB, ZIP, 7Z, RAR4, MP4, GIF, MP3, WAV, FLAC, SVG, images and data
+                    PDF, DOCX, DOC, PPTX, PPT, ODT, RTF, EPUB, XLSX, MP4, MKV, AVI, MOV, WebM, GIF, MP3, WAV, FLAC, OGG, AVIF, TIFF, ICO, SVG, ZIP, 7Z, RAR4
                   </Text>
                 </>
               )}

@@ -61,6 +61,46 @@ interface NativeConvertXMedia {
   ): Promise<MediaConvertResult>;
   convertToWav(inputUri: string, outputPath: string): Promise<MediaConvertResult>;
   convertToFlac(inputUri: string, outputPath: string): Promise<MediaConvertResult>;
+  ffmpegVideo(
+    inputUri: string,
+    outputPath: string,
+    options: {
+      targetFormat: string;
+      preset?: string;
+      targetHeight?: number;
+      aspectRatio?: string;
+      fps?: number;
+      videoBitrateKbps?: number;
+      audioBitrate?: string;
+    }
+  ): Promise<MediaConvertResult>;
+  ffmpegGifToMp4(inputUri: string, outputPath: string, preset: string): Promise<MediaConvertResult>;
+  ffmpegVideoToGif(
+    inputUri: string,
+    outputPath: string,
+    options: { fps?: number; maxWidth?: number; maxDurationSec?: number }
+  ): Promise<MediaConvertResult>;
+  ffmpegAudio(
+    inputUri: string,
+    outputPath: string,
+    options: {
+      targetFormat: string;
+      bitrate?: string;
+      sampleRate?: number;
+      channels?: number;
+      preset?: string;
+    }
+  ): Promise<MediaConvertResult>;
+  ffmpegImage(
+    inputUri: string,
+    outputPath: string,
+    options: {
+      targetFormat: string;
+      quality?: number;
+      maxWidth?: number;
+      maxHeight?: number;
+    }
+  ): Promise<MediaConvertResult>;
   cancelActive(): Promise<boolean>;
   addListener?(eventName: string, listener: (event: MediaProgressEvent) => void): EventSubscription;
 }
@@ -137,6 +177,70 @@ export async function convertToWavNative(inputUri: string, outputPath: string): 
 export async function convertToFlacNative(inputUri: string, outputPath: string): Promise<MediaConvertResult> {
   if (!native) throw new Error("Native FLAC conversion requires the Android app build.");
   return native.convertToFlac(inputUri, outputPath);
+}
+
+export async function ffmpegVideoNative(
+  inputUri: string,
+  outputPath: string,
+  options: {
+    targetFormat: string;
+    preset?: string;
+    targetHeight?: number;
+    aspectRatio?: string;
+    fps?: number;
+    videoBitrateKbps?: number;
+    audioBitrate?: string;
+  }
+): Promise<MediaConvertResult> {
+  if (!native) throw new Error("FFmpeg video conversion requires the ConvertX Android APK.");
+  return native.ffmpegVideo(inputUri, outputPath, options);
+}
+
+export async function ffmpegGifToMp4Native(
+  inputUri: string,
+  outputPath: string,
+  preset = "balanced"
+): Promise<MediaConvertResult> {
+  if (!native) throw new Error("GIF → MP4 requires the ConvertX Android APK.");
+  return native.ffmpegGifToMp4(inputUri, outputPath, preset);
+}
+
+export async function ffmpegVideoToGifNative(
+  inputUri: string,
+  outputPath: string,
+  options: { fps?: number; maxWidth?: number; maxDurationSec?: number } = {}
+): Promise<MediaConvertResult> {
+  if (!native) throw new Error("FFmpeg GIF conversion requires the ConvertX Android APK.");
+  return native.ffmpegVideoToGif(inputUri, outputPath, options);
+}
+
+export async function ffmpegAudioNative(
+  inputUri: string,
+  outputPath: string,
+  options: {
+    targetFormat: string;
+    bitrate?: string;
+    sampleRate?: number;
+    channels?: number;
+    preset?: string;
+  }
+): Promise<MediaConvertResult> {
+  if (!native) throw new Error("FFmpeg audio conversion requires the ConvertX Android APK.");
+  return native.ffmpegAudio(inputUri, outputPath, options);
+}
+
+export async function ffmpegImageNative(
+  inputUri: string,
+  outputPath: string,
+  options: {
+    targetFormat: string;
+    quality?: number;
+    maxWidth?: number;
+    maxHeight?: number;
+  }
+): Promise<MediaConvertResult> {
+  if (!native) throw new Error("FFmpeg image conversion requires the ConvertX Android APK.");
+  return native.ffmpegImage(inputUri, outputPath, options);
 }
 
 export async function cancelMediaConversion(): Promise<void> {

@@ -700,8 +700,163 @@ class ConvertXMediaModule : Module() {
       }
     }
 
+    AsyncFunction("ffmpegVideo") { inputUri: String, outputPath: String, options: Map<String, Any?> ->
+      cancelRequested = false
+      val outFile = ensureParent(outputPath)
+      val targetFormat = (options["targetFormat"] as? String) ?: "mp4"
+      val preset = (options["preset"] as? String) ?: "balanced"
+      val targetHeight = (options["targetHeight"] as? Number)?.toInt() ?: 0
+      val aspectRatio = (options["aspectRatio"] as? String) ?: "original"
+      val fps = (options["fps"] as? Number)?.toInt() ?: 0
+      val videoBitrateKbps = (options["videoBitrateKbps"] as? Number)?.toInt() ?: 0
+      val audioBitrate = (options["audioBitrate"] as? String) ?: ""
+      try {
+        FfmpegEngine.convertVideo(
+          context = context,
+          inputUri = inputUri,
+          outputFile = outFile,
+          targetFormat = targetFormat,
+          preset = preset,
+          targetHeight = targetHeight,
+          aspectRatio = aspectRatio,
+          fps = fps,
+          videoBitrateKbps = videoBitrateKbps,
+          audioBitrate = audioBitrate,
+          onProgress = { pct, msg -> sendEvent("onMediaProgress", bundleOf("progress" to pct, "message" to msg)) }
+        )
+        return@AsyncFunction bundleOf(
+          "uri" to Uri.fromFile(outFile).toString(),
+          "sizeBytes" to outFile.length().toDouble()
+        )
+      } catch (e: InterruptedException) {
+        if (outFile.exists()) outFile.delete()
+        throw CodedException("ERR_CANCELLED", "Video conversion cancelled.", e)
+      } catch (e: Exception) {
+        if (outFile.exists()) outFile.delete()
+        throw CodedException("ERR_FFMPEG_VIDEO", e.message ?: "Video conversion failed.", e)
+      }
+    }
+
+    AsyncFunction("ffmpegGifToMp4") { inputUri: String, outputPath: String, preset: String ->
+      cancelRequested = false
+      val outFile = ensureParent(outputPath)
+      try {
+        FfmpegEngine.convertGifToMp4(
+          context = context,
+          inputUri = inputUri,
+          outputFile = outFile,
+          preset = preset,
+          onProgress = { pct, msg -> sendEvent("onMediaProgress", bundleOf("progress" to pct, "message" to msg)) }
+        )
+        return@AsyncFunction bundleOf(
+          "uri" to Uri.fromFile(outFile).toString(),
+          "sizeBytes" to outFile.length().toDouble()
+        )
+      } catch (e: InterruptedException) {
+        if (outFile.exists()) outFile.delete()
+        throw CodedException("ERR_CANCELLED", "GIF → MP4 cancelled.", e)
+      } catch (e: Exception) {
+        if (outFile.exists()) outFile.delete()
+        throw CodedException("ERR_GIF_MP4", e.message ?: "GIF → MP4 failed.", e)
+      }
+    }
+
+    AsyncFunction("ffmpegVideoToGif") { inputUri: String, outputPath: String, options: Map<String, Any?> ->
+      cancelRequested = false
+      val outFile = ensureParent(outputPath)
+      val fps = (options["fps"] as? Number)?.toInt() ?: 10
+      val maxWidth = (options["maxWidth"] as? Number)?.toInt() ?: 480
+      val maxDurationSec = (options["maxDurationSec"] as? Number)?.toInt() ?: 10
+      try {
+        FfmpegEngine.convertVideoToGif(
+          context = context,
+          inputUri = inputUri,
+          outputFile = outFile,
+          fps = fps,
+          maxWidth = maxWidth,
+          maxDurationSec = maxDurationSec,
+          onProgress = { pct, msg -> sendEvent("onMediaProgress", bundleOf("progress" to pct, "message" to msg)) }
+        )
+        return@AsyncFunction bundleOf(
+          "uri" to Uri.fromFile(outFile).toString(),
+          "sizeBytes" to outFile.length().toDouble()
+        )
+      } catch (e: InterruptedException) {
+        if (outFile.exists()) outFile.delete()
+        throw CodedException("ERR_CANCELLED", "GIF conversion cancelled.", e)
+      } catch (e: Exception) {
+        if (outFile.exists()) outFile.delete()
+        throw CodedException("ERR_FFMPEG_GIF", e.message ?: "GIF conversion failed.", e)
+      }
+    }
+
+    AsyncFunction("ffmpegAudio") { inputUri: String, outputPath: String, options: Map<String, Any?> ->
+      cancelRequested = false
+      val outFile = ensureParent(outputPath)
+      val targetFormat = (options["targetFormat"] as? String) ?: "mp3"
+      val bitrate = (options["bitrate"] as? String) ?: ""
+      val sampleRate = (options["sampleRate"] as? Number)?.toInt() ?: 0
+      val channels = (options["channels"] as? Number)?.toInt() ?: 0
+      val preset = (options["preset"] as? String) ?: "balanced"
+      try {
+        FfmpegEngine.convertAudio(
+          context = context,
+          inputUri = inputUri,
+          outputFile = outFile,
+          targetFormat = targetFormat,
+          bitrate = bitrate,
+          sampleRate = sampleRate,
+          channels = channels,
+          preset = preset,
+          onProgress = { pct, msg -> sendEvent("onMediaProgress", bundleOf("progress" to pct, "message" to msg)) }
+        )
+        return@AsyncFunction bundleOf(
+          "uri" to Uri.fromFile(outFile).toString(),
+          "sizeBytes" to outFile.length().toDouble()
+        )
+      } catch (e: InterruptedException) {
+        if (outFile.exists()) outFile.delete()
+        throw CodedException("ERR_CANCELLED", "Audio conversion cancelled.", e)
+      } catch (e: Exception) {
+        if (outFile.exists()) outFile.delete()
+        throw CodedException("ERR_FFMPEG_AUDIO", e.message ?: "Audio conversion failed.", e)
+      }
+    }
+
+    AsyncFunction("ffmpegImage") { inputUri: String, outputPath: String, options: Map<String, Any?> ->
+      cancelRequested = false
+      val outFile = ensureParent(outputPath)
+      val targetFormat = (options["targetFormat"] as? String) ?: "tiff"
+      val quality = (options["quality"] as? Number)?.toInt() ?: 82
+      val maxWidth = (options["maxWidth"] as? Number)?.toInt() ?: 0
+      val maxHeight = (options["maxHeight"] as? Number)?.toInt() ?: 0
+      try {
+        FfmpegEngine.convertImage(
+          context = context,
+          inputUri = inputUri,
+          outputFile = outFile,
+          targetFormat = targetFormat,
+          quality = quality,
+          maxWidth = maxWidth,
+          maxHeight = maxHeight,
+          onProgress = { pct, msg -> sendEvent("onMediaProgress", bundleOf("progress" to pct, "message" to msg)) }
+        )
+        return@AsyncFunction bundleOf(
+          "uri" to Uri.fromFile(outFile).toString(),
+          "sizeBytes" to outFile.length().toDouble()
+        )
+      } catch (e: InterruptedException) {
+        if (outFile.exists()) outFile.delete()
+        throw CodedException("ERR_CANCELLED", "Image conversion cancelled.", e)
+      } catch (e: Exception) {
+        if (outFile.exists()) outFile.delete()
+        throw CodedException("ERR_FFMPEG_IMAGE", e.message ?: "Image conversion failed.", e)
+      }
+    }
+
     AsyncFunction("cancelActive") {
       cancelRequested = true
+      FfmpegEngine.cancelActive()
       mainHandler.post {
         stopProgressPolling()
         try {

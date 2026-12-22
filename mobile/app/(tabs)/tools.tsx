@@ -56,7 +56,7 @@ const TOOL_GROUPS: Array<{
     items: [
       { id: "archive_create", label: "Create archive", subtitle: "ZIP, 7Z, TAR.GZ" },
       { id: "archive_extract", label: "Extract archive", subtitle: "ZIP, 7Z, TAR, RAR4" },
-      { id: "qr_generate", label: "QR code", subtitle: "Save as SVG" },
+      { id: "qr_generate", label: "QR code", subtitle: "SVG, PNG, or JPG" },
     ],
   },
 ];
@@ -340,12 +340,25 @@ export default function ToolsScreen() {
             ) : null}
 
             {selectedTool?.id === "qr_generate" ? (
-              <AppInput
-                icon="link"
-                value={textInput}
-                onChangeText={setTextInput}
-                placeholder="Enter URL or text to encode..."
-              />
+              <>
+                <AppInput
+                  icon="link"
+                  value={textInput}
+                  onChangeText={setTextInput}
+                  placeholder="Enter URL or text to encode..."
+                />
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  {["svg", "png", "jpg"].map((fmt) => (
+                    <Chip
+                      key={fmt}
+                      label={fmt.toUpperCase()}
+                      active={extraOption === fmt}
+                      onPress={() => setExtraOption(fmt)}
+                      style={{ flex: 1 }}
+                    />
+                  ))}
+                </View>
+              </>
             ) : null}
 
             {selectedTool?.id === "text_to_pdf" ? (

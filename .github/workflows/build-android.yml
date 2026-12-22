@@ -56,6 +56,15 @@ jobs:
           npx expo prebuild --platform android --no-install
           sed -i 's/org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m/' android/gradle.properties
           echo "android.kotlinVersion=1.9.24" >> android/gradle.properties
+          python3 - <<'PY'
+          p = "android/app/build.gradle"
+          s = open(p).read()
+          block = '\n    packagingOptions {\n        jniLibs {\n            pickFirsts += ["**/libc++_shared.so"]\n        }\n    }\n'
+          if 'libc++_shared.so' not in s:
+              s = s.replace('android {', 'android {' + block, 1)
+              open(p, "w").write(s)
+              print("Added libc++_shared.so pickFirst to android/app/build.gradle")
+          PY
 
       - name: Build standalone Android APK
         working-directory: mobile/android
@@ -94,20 +103,15 @@ jobs:
           2. Open the downloaded file and allow **Install unknown apps** if prompted.
           3. Launch **ConvertX** — installs right over previous releases without losing history.
 
-          ### On-Device Supported Formats
+          ### On-Device Supported Formats (Full Offline Parity)
           | Category | Supported Offline Formats | Engine |
           | --- | --- | --- |
-          | **Documents & eBooks** | \`PDF ↔ PNG/JPG/TXT/DOCX\`, \`DOCX/EPUB ↔ HTML/PDF/TXT\`, \`MD/TXT/HTML ↔ PDF/DOCX\`, \`XLSX ↔ CSV/JSON/PDF\` | PDFBox-Android, PdfRenderer, \`mammoth\`, \`docx\`, SheetJS |
-          | **Images & Vectors** | \`JPG ↔ PNG ↔ WebP ↔ BMP ↔ ICO\`, \`HEIC/AVIF/TIFF/GIF\`, \`SVG → PNG/JPG/WebP/BMP/ICO/PDF\`, \`Images → PDF\` | Android ImageDecoder, AndroidSVG, \`expo-image-manipulator\` |
-          | **Video & GIF** | \`MP4/MOV/MKV/WebM/AVI → MP4\`, \`GIF89a\`, \`M4A/AAC/WAV/FLAC\` | AndroidX Media3 (hardware MediaCodec) + LZW GIF89a |
-          | **Audio** | \`MP3/WAV/AAC/M4A/FLAC/OGG → M4A/WAV/FLAC/MP4\` (waveform cover card) | Media3 + MediaCodec PCM + \`java-flac-encoder\` |
+          | **Documents & Presentations** | \`PDF → DOCX/DOC/TXT/HTML/RTF/ODT/PPTX/XLSX/PNG/JPG\`, \`DOCX/DOC/EPUB ↔ PDF/TXT/HTML/RTF/ODT\`, \`PPTX/PPT → PDF/JPG/PNG/HTML/TXT\`, \`MD/TXT/HTML → PDF/DOCX/RTF/ODT/HTML/TXT\`, \`XLSX ↔ CSV/JSON/PDF\` | PDFBox-Android, PdfRenderer, \`mammoth\`, \`docx\`, \`cfb\` OLE2, OOXML/ODF/RTF, SheetJS |
+          | **Images & Vectors** | \`JPG ↔ PNG ↔ WebP ↔ AVIF ↔ TIFF ↔ BMP ↔ ICO\`, \`HEIC\`, \`GIF → PNG/JPG/WebP/BMP/TIFF/MP4/PDF\`, \`SVG → PNG/JPG/WebP/BMP/ICO/TIFF/PDF\`, \`Images → PDF\` | FFmpeg 7.1 (\`libaom-av1\`, LZW TIFF, ICO), ImageDecoder, AndroidSVG |
+          | **Video & GIF** | \`MP4 ↔ MKV ↔ AVI ↔ MOV ↔ WebM\`, \`Video → GIF\` (palettegen), \`GIF → MP4\`, \`Video → MP3/WAV/AAC/M4A/FLAC/OGG\` | **FFmpeg 7.1.5** (\`libx264\`, \`libx265\`, \`libvpx-vp9\`, \`mpeg4\`, \`libmp3lame\`, \`libvorbis\`, \`libopus\`) + Media3 |
+          | **Audio** | \`MP3 ↔ WAV ↔ AAC ↔ FLAC ↔ OGG ↔ M4A\`, \`Audio → MP4\` (waveform cover card) | **FFmpeg 7.1.5** (\`libmp3lame\`, \`libvorbis\`, \`aac\`, \`flac\`, \`pcm_s16le\`) |
           | **Archives** | \`ZIP ↔ 7Z ↔ TAR ↔ TAR.GZ\`, \`RAR4\` read-only extract & convert | Apache Commons Compress + XZ + Junrar 8.1.2 |
-          | **Utilities & AI** | PDF Merge / Split / Compress / AES-256 Protect & Unlock, QR SVG, JSON ↔ CSV ↔ XML, optional **AI Background Removal** (\`u2netp.onnx\`, 4.6 MB on-demand download) | PDFBox-Android, ONNX Runtime 1.22.0 |
-
-          ### Known Mobile Limits
-          - \`PDF → DOCX\` reconstructs selectable text & paragraphs (complex layouts differ from desktop LibreOffice).
-          - Offline \`RAR\` supports unencrypted **RAR4** only; \`MP3\`/\`OGG\` are decoded as inputs (re-encoding to \`MP3\`/\`OGG\` and RAR5 require the optional Cloud Backend in **Settings**).
-          - \`Video → GIF\` is capped to \`5s–15s\` / max \`480px\` width to keep RAM & battery lean.
+          | **Utilities & AI** | PDF Merge / Split / Compress / AES-256 Protect & Unlock, **QR Code (SVG/PNG/JPG)**, JSON ↔ CSV ↔ XML, optional **AI Background Removal** (\`u2netp.onnx\`, 4.6 MB on-demand download) | PDFBox-Android, AndroidSVG, ONNX Runtime 1.22.0 |
           EOF
 
       - name: Upload APK as workflow artifact

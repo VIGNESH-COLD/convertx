@@ -10,8 +10,20 @@ import {
   imagesToPdfLocally,
   LocalConvertResult,
 } from "@/services/localConverters/imageConverter";
-import { convertDocxLocally, convertEpubLocally, textToDocxLocally } from "@/services/localConverters/officeConverter";
-import { generateQrSvgLocally } from "@/services/localConverters/qrGenerator";
+import {
+  convertDocxLocally,
+  convertEpubLocally,
+  convertLegacyDocLocally,
+  convertLegacyPptLocally,
+  convertPptxLocally,
+  pdfTextToHtmlLocally,
+  pdfTextToXlsxLocally,
+  pdfToPptxLocally,
+  textToDocxLocally,
+  textToOdtLocally,
+  textToRtfLocally,
+} from "@/services/localConverters/officeConverter";
+import { generateQrLocally } from "@/services/localConverters/qrGenerator";
 import { saveLocalJob } from "@/services/localDb";
 import { checkFreeDiskSpace, ensureLocalDirs, uniqueOutputUri } from "@/services/localStorage";
 import { ConversionJob, UploadedFile } from "@/types/api";
@@ -30,14 +42,14 @@ import {
 import {
   audioToMp4Native,
   convertImageAdvancedNative,
-  convertToFlacNative,
-  convertToWavNative,
-  convertVideoNative,
-  extractAudioNative,
+  ffmpegAudioNative,
+  ffmpegGifToMp4Native,
+  ffmpegImageNative,
+  ffmpegVideoNative,
+  ffmpegVideoToGifNative,
   isMediaModuleAvailable,
   renderSvgNative,
   subscribeMediaProgress,
-  videoToGifNative,
 } from "../../../modules/convertx-media";
 import {
   compressPdfNative,
@@ -77,12 +89,6 @@ function resolutionToHeight(res: unknown): number {
     default:
       return 0;
   }
-}
-
-function presetToVideoBitrate(preset: string): number {
-  if (preset === "high_quality") return 8_000_000;
-  if (preset === "small_size") return 1_200_000;
-  return 3_000_000;
 }
 
 async function verifyOutputExists(result: LocalConvertResult): Promise<void> {
@@ -154,40 +160,43 @@ export async function runLocalConversionJob(
         unsub();
       }
     }
-    // === VIDEO (Hardware Media3 Transformer + GIF89a + PCM WAV/FLAC) ===
+    // === VIDEO (Full FFmpeg 7.1.5: MP4/MKV/AVI/MOV/WebM/GIF + MP3/WAV/AAC/M4A/FLAC/OGG) ===
     else if (["mp4", "mov", "mkv", "webm", "avi"].includes(src)) {
       if (!isMediaModuleAvailable) {
-        throw new Error("Hardware video conversion requires the ConvertX Android APK.");
+        throw new Error("On-device FFmpeg video conversion requires the ConvertX Android APK.");
       }
       const outName = `${stem}.${tgt}`;
       const outUri = uniqueOutputUri(outName);
       const unsub = subscribeMediaProgress((e) => onProgress?.(e.progress, e.message || "Encoding video..."));
       try {
         if (tgt === "gif") {
-          onProgress?.(10, "Sampling video frames for animated GIF...");
-          const r = await videoToGifNative(inputUri, outUri, {
-            fps: Number(options.fps) || 8,
+          onProgress?.(10, "Encoding high-quality GIF (FFmpeg palettegen)...");
+          const r = await ffmpegVideoToGifNative(inputUri, outUri, {
+            fps: Number(options.fps) || 10,
             maxWidth: Number(options.max_width) || 480,
             maxDurationSec: Number(options.max_duration_sec) || 10,
           });
           res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: "gif" };
-        } else if (tgt === "wav") {
-          onProgress?.(10, "Decoding video audio to WAV...");
-          const r = await convertToWavNative(inputUri, outUri);
-          res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: "wav" };
-        } else if (tgt === "flac") {
-          onProgress?.(10, "Encoding video audio to lossless FLAC...");
-          const r = await convertToFlacNative(inputUri, outUri);
-          res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: "flac" };
-        } else if (tgt === "m4a" || tgt === "aac") {
-          onProgress?.(10, "Extracting audio track (Media3)...");
-          const r = await extractAudioNative(inputUri, outUri);
+        } else if (["mp3", "wav", "aac", "m4a", "flac", "ogg"].includes(tgt)) {
+          onProgress?.(10, `Extracting ${tgt.toUpperCase()} audio (FFmpeg)...`);
+          const r = await ffmpegAudioNative(inputUri, outUri, {
+            targetFormat: tgt,
+            bitrate: typeof options.audio_bitrate === "string" ? options.audio_bitrate : "",
+            sampleRate: Number(options.sample_rate) || 0,
+            channels: Number(options.channels) || 0,
+            preset,
+          });
           res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: tgt };
         } else {
-          onProgress?.(10, "Starting hardware H.264 encoder...");
-          const r = await convertVideoNative(inputUri, outUri, {
+          onProgress?.(10, `Encoding ${tgt.toUpperCase()} with FFmpeg...`);
+          const r = await ffmpegVideoNative(inputUri, outUri, {
+            targetFormat: tgt,
+            preset,
             targetHeight: resolutionToHeight(options.resolution),
-            videoBitrate: presetToVideoBitrate(preset),
+            aspectRatio: typeof options.aspect_ratio === "string" ? options.aspect_ratio : "original",
+            fps: Number(options.fps) || 0,
+            videoBitrateKbps: Number(options.video_bitrate_kbps) || 0,
+            audioBitrate: typeof options.audio_bitrate === "string" ? options.audio_bitrate : "",
           });
           res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: tgt };
         }
@@ -195,37 +204,35 @@ export async function runLocalConversionJob(
         unsub();
       }
     }
-    // === AUDIO -> M4A / WAV / FLAC / MP4 (Media3 + PCM + Waveform Cover) ===
+    // === AUDIO (Full FFmpeg 7.1.5: MP3/WAV/AAC/FLAC/OGG/M4A + waveform MP4) ===
     else if (["mp3", "wav", "aac", "m4a", "flac", "ogg"].includes(src)) {
       if (!isMediaModuleAvailable) {
-        throw new Error("Native audio conversion requires the ConvertX Android APK.");
+        throw new Error("On-device FFmpeg audio conversion requires the ConvertX Android APK.");
       }
       const outName = `${stem}.${tgt}`;
       const outUri = uniqueOutputUri(outName);
-      const unsub = subscribeMediaProgress((e) => onProgress?.(e.progress, e.message || "Encoding media..."));
+      const unsub = subscribeMediaProgress((e) => onProgress?.(e.progress, e.message || "Encoding audio..."));
       try {
         if (tgt === "mp4") {
           onProgress?.(10, "Rendering waveform cover & muxing MP4...");
           const r = await audioToMp4Native(inputUri, outUri, stem.replace(/[_-]+/g, " "));
           res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: "mp4" };
-        } else if (tgt === "wav") {
-          onProgress?.(10, "Decoding audio to RIFF WAV...");
-          const r = await convertToWavNative(inputUri, outUri);
-          res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: "wav" };
-        } else if (tgt === "flac") {
-          onProgress?.(10, "Encoding lossless FLAC...");
-          const r = await convertToFlacNative(inputUri, outUri);
-          res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: "flac" };
         } else {
-          onProgress?.(10, "Converting audio to M4A...");
-          const r = await extractAudioNative(inputUri, outUri);
+          onProgress?.(10, `Converting audio to ${tgt.toUpperCase()} (FFmpeg)...`);
+          const r = await ffmpegAudioNative(inputUri, outUri, {
+            targetFormat: tgt,
+            bitrate: typeof options.audio_bitrate === "string" ? options.audio_bitrate : "",
+            sampleRate: Number(options.sample_rate) || 0,
+            channels: Number(options.channels) || 0,
+            preset,
+          });
           res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: tgt };
         }
       } finally {
         unsub();
       }
     }
-    // === SVG (AndroidSVG vector rasterization + PDF) ===
+    // === SVG (AndroidSVG vector rasterization + TIFF/PDF) ===
     else if (src === "svg") {
       if (!isMediaModuleAvailable) {
         throw new Error("Native SVG rendering requires the ConvertX Android APK.");
@@ -241,6 +248,18 @@ export async function runLocalConversionJob(
         } finally {
           await FileSystem.deleteAsync(rendered.uri, { idempotent: true });
         }
+      } else if (tgt === "tiff") {
+        onProgress?.(25, "Rendering SVG vector to PNG...");
+        const tmpPng = uniqueOutputUri(`${stem}_svg_tmp.png`);
+        const rendered = await renderSvgNative(inputUri, tmpPng, "png", 100, maxDim);
+        try {
+          const outName = `${stem}.tiff`;
+          const outUri = uniqueOutputUri(outName);
+          const r = await ffmpegImageNative(rendered.uri, outUri, { targetFormat: "tiff", quality: q });
+          res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: "tiff" };
+        } finally {
+          await FileSystem.deleteAsync(rendered.uri, { idempotent: true });
+        }
       } else {
         onProgress?.(35, `Rendering SVG to ${tgt.toUpperCase()}...`);
         const outName = `${stem}.${tgt}`;
@@ -249,7 +268,7 @@ export async function runLocalConversionJob(
         res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: tgt };
       }
     }
-    // === PDF -> PNG / JPG / TXT / DOCX (Native PdfRenderer + PDFBox-Android + docx) ===
+    // === PDF -> DOCX / DOC / TXT / HTML / RTF / ODT / PPTX / XLSX / PNG / JPG ===
     else if (src === "pdf") {
       if (!isPdfModuleAvailable) {
         throw new Error("Native PDF conversion requires the ConvertX Android APK.");
@@ -260,33 +279,76 @@ export async function runLocalConversionJob(
       if (tgt === "txt") {
         const r = await pdfToTextNative(inputUri, outUri);
         res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: "txt" };
-      } else if (tgt === "docx") {
+      } else if (tgt === "pptx") {
+        res = await pdfToPptxLocally(inputUri, file.original_filename, onProgress);
+      } else if (["docx", "doc", "html", "rtf", "odt", "xlsx"].includes(tgt)) {
         const tmpTxt = uniqueOutputUri(`${stem}_extract.txt`);
         const r = await pdfToTextNative(inputUri, tmpTxt);
         const extracted = await FileSystem.readAsStringAsync(r.uri, { encoding: FileSystem.EncodingType.UTF8 });
         await FileSystem.deleteAsync(r.uri, { idempotent: true });
-        res = await textToDocxLocally(extracted, file.original_filename, "txt", onProgress);
+        if (tgt === "docx") res = await textToDocxLocally(extracted, file.original_filename, "txt", onProgress);
+        else if (tgt === "doc") res = await textToRtfLocally(extracted, file.original_filename, "txt", "doc", onProgress);
+        else if (tgt === "rtf") res = await textToRtfLocally(extracted, file.original_filename, "txt", "rtf", onProgress);
+        else if (tgt === "odt") res = await textToOdtLocally(extracted, file.original_filename, "txt", onProgress);
+        else if (tgt === "xlsx") res = await pdfTextToXlsxLocally(extracted, file.original_filename, onProgress);
+        else res = await pdfTextToHtmlLocally(extracted, file.original_filename);
       } else {
         const r = await pdfToImageNative(inputUri, outUri, tgt === "jpg" ? "jpg" : "png", 0, 150);
         res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: tgt };
       }
     }
-    // === DOCX / EPUB (mammoth + jszip + expo-print) ===
+    // === OFFICE & EBOOKS (DOCX / DOC / PPTX / PPT / EPUB) ===
     else if (src === "docx") {
       res = await convertDocxLocally(inputUri, file.original_filename, tgt, onProgress);
+    } else if (src === "doc") {
+      res = await convertLegacyDocLocally(inputUri, file.original_filename, tgt, onProgress);
+    } else if (src === "pptx") {
+      res = await convertPptxLocally(inputUri, file.original_filename, tgt, onProgress);
+    } else if (src === "ppt") {
+      res = await convertLegacyPptLocally(inputUri, file.original_filename, tgt, onProgress);
     } else if (src === "epub") {
       res = await convertEpubLocally(inputUri, file.original_filename, tgt, onProgress);
     }
-    // === IMAGES ===
-    else if (["jpg", "png", "webp", "bmp", "heic", "avif", "tiff", "gif"].includes(src)) {
-      if (tgt === "bmp" || tgt === "ico" || src === "avif" || src === "tiff") {
+    // === IMAGES (incl. GIF->MP4, AVIF, TIFF, ICO decode/encode) ===
+    else if (["jpg", "png", "webp", "bmp", "heic", "avif", "tiff", "gif", "ico"].includes(src)) {
+      const q = Number(options.quality) || (preset === "high_quality" ? 95 : preset === "small_size" ? 60 : 82);
+      const outName = `${stem}.${tgt}`;
+      const outUri = uniqueOutputUri(outName);
+      if (src === "gif" && tgt === "mp4") {
+        if (!isMediaModuleAvailable) throw new Error("GIF → MP4 requires the ConvertX Android APK.");
+        const unsub = subscribeMediaProgress((e) => onProgress?.(e.progress, e.message || "Encoding MP4..."));
+        try {
+          const r = await ffmpegGifToMp4Native(inputUri, outUri, preset);
+          res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: "mp4" };
+        } finally {
+          unsub();
+        }
+      } else if (tgt === "avif" || tgt === "tiff" || (src === "ico" && tgt !== "pdf")) {
+        if (!isMediaModuleAvailable) {
+          throw new Error(`Native ${tgt.toUpperCase()} conversion requires the ConvertX Android APK.`);
+        }
+        onProgress?.(25, `Encoding ${tgt.toUpperCase()} with FFmpeg...`);
+        const r = await ffmpegImageNative(inputUri, outUri, {
+          targetFormat: tgt,
+          quality: q,
+          maxWidth: Number(options.width) || 0,
+          maxHeight: Number(options.height) || 0,
+        });
+        res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: tgt };
+      } else if (src === "ico" && tgt === "pdf") {
+        if (!isMediaModuleAvailable) throw new Error("ICO → PDF requires the ConvertX Android APK.");
+        const tmpPng = uniqueOutputUri(`${stem}_ico_tmp.png`);
+        const decoded = await ffmpegImageNative(inputUri, tmpPng, { targetFormat: "png", quality: 100 });
+        try {
+          res = await imagesToPdfLocally([{ uri: decoded.uri, name: `${stem}.png` }], `${stem}.pdf`, onProgress);
+        } finally {
+          await FileSystem.deleteAsync(decoded.uri, { idempotent: true });
+        }
+      } else if (tgt === "bmp" || tgt === "ico" || src === "avif" || src === "tiff") {
         if (!isMediaModuleAvailable) {
           throw new Error(`Native ${tgt.toUpperCase()} conversion requires the ConvertX Android APK.`);
         }
         onProgress?.(30, `Encoding ${tgt.toUpperCase()} natively...`);
-        const outName = `${stem}.${tgt}`;
-        const outUri = uniqueOutputUri(outName);
-        const q = Number(options.quality) || (preset === "high_quality" ? 95 : preset === "small_size" ? 60 : 82);
         const r = await convertImageAdvancedNative(
           inputUri,
           outUri,
@@ -315,17 +377,23 @@ export async function runLocalConversionJob(
     else if (["json", "xml", "csv", "xlsx"].includes(src)) {
       res = await convertDataOrSpreadsheetLocally(inputUri, file.original_filename, src, tgt, onProgress);
     }
-    // === MARKDOWN / HTML / TXT -> HTML / PDF / TXT / DOCX ===
+    // === MARKDOWN / HTML / TXT -> HTML / PDF / TXT / DOCX / RTF / ODT ===
     else if (["md", "txt", "html"].includes(src)) {
       if (tgt === "docx") {
         const rawText = await FileSystem.readAsStringAsync(inputUri, { encoding: FileSystem.EncodingType.UTF8 });
         res = await textToDocxLocally(rawText, file.original_filename, src, onProgress);
+      } else if (tgt === "rtf") {
+        const rawText = await FileSystem.readAsStringAsync(inputUri, { encoding: FileSystem.EncodingType.UTF8 });
+        res = await textToRtfLocally(rawText, file.original_filename, src, "rtf", onProgress);
+      } else if (tgt === "odt") {
+        const rawText = await FileSystem.readAsStringAsync(inputUri, { encoding: FileSystem.EncodingType.UTF8 });
+        res = await textToOdtLocally(rawText, file.original_filename, src, onProgress);
       } else {
         res = await convertTextDocFileLocally(inputUri, file.original_filename, src, tgt, onProgress);
       }
     } else {
       throw new Error(
-        `On-device conversion for ${src.toUpperCase()} → ${tgt.toUpperCase()} requires the optional Cloud Backend in Settings.`
+        `On-device conversion for ${src.toUpperCase()} → ${tgt.toUpperCase()} is not supported yet.`
       );
     }
 
@@ -468,9 +536,12 @@ export async function runLocalToolJob(
       if (!isMediaModuleAvailable) throw new Error("Video compression requires the Android APK.");
       if (!files[0]) throw new Error("Please select a video file.");
       const outName = `${primaryStem}_compressed.mp4`;
-      const r = await convertVideoNative(files[0].uri, uniqueOutputUri(outName), {
+      const r = await ffmpegVideoNative(files[0].uri, uniqueOutputUri(outName), {
+        targetFormat: "mp4",
+        preset: "small_size",
         targetHeight: 720,
-        videoBitrate: 1_500_000,
+        videoBitrateKbps: 1500,
+        audioBitrate: "96k",
       });
       res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: "mp4" };
     } else if (toolId === "images_to_pdf") {
@@ -480,7 +551,9 @@ export async function runLocalToolJob(
       const q = Number(options.quality) || 60;
       res = await convertImageLocally(files[0].uri, files[0].name, "jpg", { quality: q, preset: "small_size" }, onProgress);
     } else if (toolId === "qr_generate") {
-      res = await generateQrSvgLocally(String(options.content || ""));
+      const fmt = String(options.target_format || "svg").toLowerCase();
+      const safeFmt = fmt === "png" || fmt === "jpg" ? fmt : "svg";
+      res = await generateQrLocally(String(options.content || ""), safeFmt);
     } else if (toolId === "archive_create") {
       const fmt = normalizeFormat(String(options.target_format || "zip"));
       const archName = String(options.archive_name || "convertx_bundle").replace(/\.(zip|7z|tar\.gz|tar)$/i, "") || "convertx_bundle";

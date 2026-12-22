@@ -4,11 +4,25 @@ import { XMLParser } from "fast-xml-parser";
 import JSZip from "jszip";
 import mammoth from "mammoth";
 import { Platform } from "react-native";
+import * as XLSX from "xlsx";
 
 import { writeTextOutput } from "@/services/localConverters/dataConverter";
 import { renderHtmlToPdfLocally } from "@/services/localConverters/documentConverter";
 import { LocalConvertResult } from "@/services/localConverters/imageConverter";
+import { extractSlidesFromPptBytes, extractTextFromDocBytes } from "@/services/localConverters/legacyOfficeConverter";
+import {
+  buildOdtBase64,
+  buildPptxFromImagesBase64,
+  buildPptxFromTextSlidesBase64,
+  buildRtfDocument,
+  htmlToParagraphs,
+  ParsedSlide,
+  parsePptxBase64,
+  slidesToHtml,
+  textToParagraphs,
+} from "@/services/localConverters/ooXmlBuilders";
 import { ensureLocalDirs, uniqueOutputUri } from "@/services/localStorage";
+import { pdfToImageNative, pdfToImagesZipNative } from "../../../modules/convertx-pdf";
 
 function stemOf(filename: string): string {
   return (filename || "document").replace(/\.[^.]+$/, "") || "document";
@@ -18,13 +32,17 @@ function escapeHtml(s: string): string {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] || c));
 }
 
-function base64ToArrayBuffer(b64: string): ArrayBuffer {
+function base64ToBytes(b64: string): Uint8Array {
   const binary = globalThis.atob(b64.replace(/\s+/g, ""));
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) {
     bytes[i] = binary.charCodeAt(i);
   }
-  return bytes.buffer;
+  return bytes;
+}
+
+function base64ToArrayBuffer(b64: string): ArrayBuffer {
+  return base64ToBytes(b64).buffer as ArrayBuffer;
 }
 
 function stripHtmlTags(html: string): string {
@@ -46,14 +64,37 @@ function stripHtmlTags(html: string): string {
 function wrapOfficeHtml(bodyHtml: string, title: string): string {
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>
 <style>
-  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #242521; background: #FAF9F5; line-height: 1.6; max-width: 780px; margin: 28px auto; padding: 0 20px; font-size: 14px; }
-  h1, h2, h3 { color: #242521; margin-top: 1.2em; }
-  table { border-collapse: collapse; width: 100%; margin: 12px 0; }
-  th, td { border: 1px solid #DDD8CC; padding: 6px 8px; text-align: left; }
-  th { background: #16865B; color: #FFFFFF; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #14201B; background: #F3F6F4; line-height: 1.6; max-width: 780px; margin: 28px auto; padding: 0 20px; font-size: 14px; }
+  h1, h2, h3 { color: #0E3B2C; margin-top: 1.2em; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; background: #FFFFFF; }
+  th, td { border: 1px solid #DFE6E2; padding: 6px 8px; text-align: left; }
+  th { background: #0F6B4A; color: #FFFFFF; }
   img { max-width: 100%; height: auto; }
-  hr { border: none; border-top: 1px solid #E2DDD0; margin: 24px 0; }
+  hr { border: none; border-top: 1px solid #E8EDEA; margin: 24px 0; }
 </style></head><body>${bodyHtml}</body></html>`;
+}
+
+async function writeBinaryBase64Output(
+  outB64: string,
+  outName: string,
+  mime: string,
+  format: string
+): Promise<LocalConvertResult> {
+  await ensureLocalDirs();
+  if (Platform.OS === "web") {
+    const bytes = base64ToBytes(outB64);
+    const blob = new Blob([bytes.buffer as ArrayBuffer], { type: mime });
+    return { uri: URL.createObjectURL(blob), filename: outName, sizeBytes: blob.size, format };
+  }
+  const dest = uniqueOutputUri(outName);
+  await FileSystem.writeAsStringAsync(dest, outB64, { encoding: FileSystem.EncodingType.Base64 });
+  const info = await FileSystem.getInfoAsync(dest);
+  return {
+    uri: dest,
+    filename: outName,
+    sizeBytes: info.exists && typeof info.size === "number" ? info.size : Math.round((outB64.length * 3) / 4),
+    format,
+  };
 }
 
 export async function convertDocxLocally(
@@ -76,9 +117,10 @@ export async function convertDocxLocally(
     return writeTextOutput(result.value || "", outName, "text/plain", "txt");
   }
 
-  onProgress?.(55, "Converting DOCX to HTML...");
+  onProgress?.(50, "Parsing DOCX formatting...");
   const htmlResult = await mammoth.convertToHtml({ arrayBuffer });
-  const fullHtml = wrapOfficeHtml(htmlResult.value || "<p></p>", stem);
+  const bodyHtml = htmlResult.value || "<p></p>";
+  const fullHtml = wrapOfficeHtml(bodyHtml, stem);
 
   if (tgt === "html") {
     return writeTextOutput(fullHtml, outName, "text/html", "html");
@@ -86,6 +128,16 @@ export async function convertDocxLocally(
   if (tgt === "pdf") {
     onProgress?.(80, "Rendering DOCX HTML to PDF...");
     return renderHtmlToPdfLocally(fullHtml, outName);
+  }
+  if (tgt === "rtf") {
+    onProgress?.(75, "Building RTF document...");
+    const rtf = buildRtfDocument(htmlToParagraphs(bodyHtml));
+    return writeTextOutput(rtf, outName, "application/rtf", "rtf");
+  }
+  if (tgt === "odt") {
+    onProgress?.(75, "Building OpenDocument ODT archive...");
+    const odtB64 = await buildOdtBase64(stem, htmlToParagraphs(bodyHtml));
+    return writeBinaryBase64Output(odtB64, outName, "application/vnd.oasis.opendocument.text", "odt");
   }
 
   throw new Error(`Unsupported local DOCX target format: ${tgt.toUpperCase()}`);
@@ -133,23 +185,54 @@ export async function textToDocxLocally(
   });
 
   onProgress?.(75, "Packing DOCX archive...");
-  const mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-
   if (Platform.OS === "web") {
     const blob = await Packer.toBlob(doc);
     return { uri: URL.createObjectURL(blob), filename: outName, sizeBytes: blob.size, format: "docx" };
   }
 
   const outB64 = await Packer.toBase64String(doc);
-  const dest = uniqueOutputUri(outName);
-  await FileSystem.writeAsStringAsync(dest, outB64, { encoding: FileSystem.EncodingType.Base64 });
-  const info = await FileSystem.getInfoAsync(dest);
-  return {
-    uri: dest,
-    filename: outName,
-    sizeBytes: info.exists && typeof info.size === "number" ? info.size : Math.round((outB64.length * 3) / 4),
-    format: "docx",
-  };
+  return writeBinaryBase64Output(
+    outB64,
+    outName,
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "docx"
+  );
+}
+
+export async function textToRtfLocally(
+  rawText: string,
+  originalFilename: string,
+  sourceFormat: string,
+  overrideExt = "rtf",
+  onProgress?: (pct: number, msg: string) => void
+): Promise<LocalConvertResult> {
+  const stem = stemOf(originalFilename);
+  const outName = `${stem}.${overrideExt}`;
+  onProgress?.(50, `Building ${overrideExt.toUpperCase()} document...`);
+  const paragraphs =
+    sourceFormat.toLowerCase() === "html"
+      ? htmlToParagraphs(rawText)
+      : textToParagraphs(rawText, sourceFormat.toLowerCase() === "md");
+  const rtf = buildRtfDocument(paragraphs);
+  const mime = overrideExt === "doc" ? "application/msword" : "application/rtf";
+  return writeTextOutput(rtf, outName, mime, overrideExt);
+}
+
+export async function textToOdtLocally(
+  rawText: string,
+  originalFilename: string,
+  sourceFormat: string,
+  onProgress?: (pct: number, msg: string) => void
+): Promise<LocalConvertResult> {
+  const stem = stemOf(originalFilename);
+  const outName = `${stem}.odt`;
+  onProgress?.(50, "Building OpenDocument ODT...");
+  const paragraphs =
+    sourceFormat.toLowerCase() === "html"
+      ? htmlToParagraphs(rawText)
+      : textToParagraphs(rawText, sourceFormat.toLowerCase() === "md");
+  const odtB64 = await buildOdtBase64(stem, paragraphs);
+  return writeBinaryBase64Output(odtB64, outName, "application/vnd.oasis.opendocument.text", "odt");
 }
 
 function resolveZipPath(baseDir: string, relPath: string): string {
@@ -222,7 +305,8 @@ export async function convertEpubLocally(
     throw new Error("EPUB contained no readable chapters.");
   }
 
-  const combinedHtml = wrapOfficeHtml(htmlParts.join("\n<hr/>\n"), stem);
+  const bodyHtml = htmlParts.join("\n<hr/>\n");
+  const combinedHtml = wrapOfficeHtml(bodyHtml, stem);
   if (tgt === "html") {
     return writeTextOutput(combinedHtml, outName, "text/html", "html");
   }
@@ -233,5 +317,195 @@ export async function convertEpubLocally(
     onProgress?.(85, "Rendering EPUB to PDF...");
     return renderHtmlToPdfLocally(combinedHtml, outName);
   }
+  if (tgt === "rtf") {
+    return textToRtfLocally(bodyHtml, originalFilename, "html", "rtf", onProgress);
+  }
+  if (tgt === "odt") {
+    return textToOdtLocally(bodyHtml, originalFilename, "html", onProgress);
+  }
   throw new Error(`Unsupported EPUB target format: ${tgt.toUpperCase()}`);
+}
+
+/**
+ * Legacy Word 97-2003 (.doc OLE2) -> pdf, docx, txt, html, rtf, odt.
+ */
+export async function convertLegacyDocLocally(
+  inputUri: string,
+  originalFilename: string,
+  targetFormat: string,
+  onProgress?: (pct: number, msg: string) => void
+): Promise<LocalConvertResult> {
+  const stem = stemOf(originalFilename);
+  const tgt = targetFormat.toLowerCase();
+  const outName = `${stem}.${tgt}`;
+  onProgress?.(20, "Parsing legacy .doc binary...");
+  const b64 = await FileSystem.readAsStringAsync(inputUri, { encoding: FileSystem.EncodingType.Base64 });
+  const text = extractTextFromDocBytes(base64ToBytes(b64));
+
+  if (tgt === "txt") return writeTextOutput(text, outName, "text/plain", "txt");
+  if (tgt === "docx") return textToDocxLocally(text, originalFilename, "txt", onProgress);
+  if (tgt === "rtf") return textToRtfLocally(text, originalFilename, "txt", "rtf", onProgress);
+  if (tgt === "odt") return textToOdtLocally(text, originalFilename, "txt", onProgress);
+
+  const html = wrapOfficeHtml(
+    text
+      .split(/\n{2,}/)
+      .map((p) => `<p>${escapeHtml(p).replace(/\n/g, "<br/>")}</p>`)
+      .join("\n"),
+    stem
+  );
+  if (tgt === "html") return writeTextOutput(html, outName, "text/html", "html");
+  if (tgt === "pdf") {
+    onProgress?.(75, "Rendering .doc to PDF...");
+    return renderHtmlToPdfLocally(html, outName);
+  }
+  throw new Error(`Unsupported legacy .doc target format: ${tgt.toUpperCase()}`);
+}
+
+async function renderSlidesToOutput(
+  slides: ParsedSlide[],
+  originalFilename: string,
+  targetFormat: string,
+  onProgress?: (pct: number, msg: string) => void
+): Promise<LocalConvertResult> {
+  const stem = stemOf(originalFilename);
+  const tgt = targetFormat.toLowerCase();
+  const outName = `${stem}.${tgt}`;
+
+  if (tgt === "txt") {
+    const txt = slides
+      .map((s) => `=== Slide ${s.index}: ${s.title} ===\n${s.paragraphs.join("\n")}`)
+      .join("\n\n");
+    return writeTextOutput(txt, outName, "text/plain", "txt");
+  }
+  if (tgt === "pptx") {
+    onProgress?.(65, "Building PPTX deck...");
+    const pptxB64 = await buildPptxFromTextSlidesBase64(slides, stem);
+    return writeBinaryBase64Output(
+      pptxB64,
+      outName,
+      "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "pptx"
+    );
+  }
+
+  const html = slidesToHtml(slides, stem);
+  if (tgt === "html") return writeTextOutput(html, outName, "text/html", "html");
+
+  onProgress?.(60, "Rendering slides to PDF...");
+  const pdfResult = await renderHtmlToPdfLocally(html, `${stem}_slides_tmp.pdf`);
+  if (tgt === "pdf") {
+    return { ...pdfResult, filename: outName };
+  }
+  if (tgt === "jpg" || tgt === "png") {
+    onProgress?.(85, `Rendering slide 1 to ${tgt.toUpperCase()}...`);
+    const outUri = uniqueOutputUri(outName);
+    try {
+      const rendered = await pdfToImageNative(pdfResult.uri, outUri, tgt, 0, 150);
+      return { uri: rendered.uri, filename: outName, sizeBytes: rendered.sizeBytes, format: tgt };
+    } finally {
+      await FileSystem.deleteAsync(pdfResult.uri, { idempotent: true });
+    }
+  }
+  throw new Error(`Unsupported presentation target format: ${tgt.toUpperCase()}`);
+}
+
+export async function convertPptxLocally(
+  inputUri: string,
+  originalFilename: string,
+  targetFormat: string,
+  onProgress?: (pct: number, msg: string) => void
+): Promise<LocalConvertResult> {
+  onProgress?.(20, "Reading PPTX slides...");
+  const b64 = await FileSystem.readAsStringAsync(inputUri, { encoding: FileSystem.EncodingType.Base64 });
+  const slides = await parsePptxBase64(b64);
+  if (!slides.length) {
+    throw new Error("PPTX file contains no readable slides.");
+  }
+  return renderSlidesToOutput(slides, originalFilename, targetFormat, onProgress);
+}
+
+export async function convertLegacyPptLocally(
+  inputUri: string,
+  originalFilename: string,
+  targetFormat: string,
+  onProgress?: (pct: number, msg: string) => void
+): Promise<LocalConvertResult> {
+  onProgress?.(20, "Parsing legacy .ppt binary...");
+  const b64 = await FileSystem.readAsStringAsync(inputUri, { encoding: FileSystem.EncodingType.Base64 });
+  const slides = extractSlidesFromPptBytes(base64ToBytes(b64));
+  return renderSlidesToOutput(slides, originalFilename, targetFormat, onProgress);
+}
+
+export async function pdfTextToHtmlLocally(
+  extractedText: string,
+  originalFilename: string
+): Promise<LocalConvertResult> {
+  const stem = stemOf(originalFilename);
+  const body = extractedText
+    .split(/\n{2,}/)
+    .map((block) => `<p>${escapeHtml(block.trim()).replace(/\n/g, "<br/>")}</p>`)
+    .join("\n");
+  return writeTextOutput(wrapOfficeHtml(body || "<p></p>", stem), `${stem}.html`, "text/html", "html");
+}
+
+export async function pdfTextToXlsxLocally(
+  extractedText: string,
+  originalFilename: string,
+  onProgress?: (pct: number, msg: string) => void
+): Promise<LocalConvertResult> {
+  onProgress?.(60, "Extracting tables & rows to Excel...");
+  const stem = stemOf(originalFilename);
+  const outName = `${stem}.xlsx`;
+  const lines = extractedText.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  const rows: string[][] = lines.map((line) => {
+    if (line.includes("\t")) return line.split("\t").map((c) => c.trim());
+    if (/\s{2,}/.test(line)) return line.split(/\s{2,}/).map((c) => c.trim());
+    return [line.trim()];
+  });
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet(rows.length ? rows : [[""]]);
+  XLSX.utils.book_append_sheet(wb, ws, "Extracted PDF");
+  const outB64 = XLSX.write(wb, { type: "base64", bookType: "xlsx" }) as string;
+  return writeBinaryBase64Output(
+    outB64,
+    outName,
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "xlsx"
+  );
+}
+
+export async function pdfToPptxLocally(
+  pdfUri: string,
+  originalFilename: string,
+  onProgress?: (pct: number, msg: string) => void
+): Promise<LocalConvertResult> {
+  const stem = stemOf(originalFilename);
+  const outName = `${stem}.pptx`;
+  const tmpZip = uniqueOutputUri(`${stem}_pdf_pages.zip`);
+  onProgress?.(25, "Rendering PDF pages to slide images...");
+  try {
+    const zipRes = await pdfToImagesZipNative(pdfUri, tmpZip, "png", 130);
+    onProgress?.(65, "Packaging slides into PPTX...");
+    const zipB64 = await FileSystem.readAsStringAsync(zipRes.uri, { encoding: FileSystem.EncodingType.Base64 });
+    const zip = await JSZip.loadAsync(zipB64, { base64: true });
+    const imgNames = Object.keys(zip.files)
+      .filter((n) => /\.(png|jpg|jpeg)$/i.test(n))
+      .sort();
+    const slideInputs = [];
+    for (const name of imgNames) {
+      const b64 = await zip.file(name)!.async("base64");
+      const ext: "png" | "jpg" = /\.jpe?g$/i.test(name) ? "jpg" : "png";
+      slideInputs.push({ base64: b64, ext });
+    }
+    const pptxB64 = await buildPptxFromImagesBase64(slideInputs, stem);
+    return writeBinaryBase64Output(
+      pptxB64,
+      outName,
+      "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "pptx"
+    );
+  } finally {
+    await FileSystem.deleteAsync(tmpZip, { idempotent: true });
+  }
 }

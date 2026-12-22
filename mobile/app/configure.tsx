@@ -61,7 +61,10 @@ export default function ConfigureScreen() {
   const [resolution, setResolution] = useState("original");
   const [aspectRatio, setAspectRatio] = useState("original");
   const [fps, setFps] = useState("");
+  const [videoBitrateKbps, setVideoBitrateKbps] = useState("");
   const [audioBitrate, setAudioBitrate] = useState("192k");
+  const [sampleRate, setSampleRate] = useState("0");
+  const [audioChannels, setAudioChannels] = useState("0");
   const [gifDuration, setGifDuration] = useState("10");
 
   const [estimate, setEstimate] = useState<EstimateResponse | null>(null);
@@ -91,10 +94,17 @@ export default function ConfigureScreen() {
       opts.resolution = resolution;
       opts.aspect_ratio = aspectRatio;
       if (fps) opts.fps = Number(fps);
+      if (videoBitrateKbps) opts.video_bitrate_kbps = Number(videoBitrateKbps);
       if (audioBitrate) opts.audio_bitrate = audioBitrate;
+      if (Number(sampleRate) > 0) opts.sample_rate = Number(sampleRate);
+      if (Number(audioChannels) > 0) opts.channels = Number(audioChannels);
       if (targetFormat === "gif") {
         opts.max_duration_sec = Number(gifDuration) || 10;
       }
+    } else if (primaryFile.category === "audio") {
+      if (audioBitrate) opts.audio_bitrate = audioBitrate;
+      if (Number(sampleRate) > 0) opts.sample_rate = Number(sampleRate);
+      if (Number(audioChannels) > 0) opts.channels = Number(audioChannels);
     }
     return opts;
   };
@@ -343,7 +353,7 @@ export default function ConfigureScreen() {
               })}
             </View>
 
-            {["image", "video"].includes(primaryFile.category) ? (
+            {["image", "video", "audio"].includes(primaryFile.category) ? (
               <Card padding={14}>
                 <TouchableOpacity
                   onPress={() => setShowAdvanced((v) => !v)}
@@ -372,7 +382,7 @@ export default function ConfigureScreen() {
 
                 {showAdvanced && primaryFile.category === "video" ? (
                   <View style={{ gap: 12, marginTop: 12 }}>
-                    <Text style={{ fontFamily: FONT.regular, color: COLORS.muted, fontSize: 12 }}>Resolution (Media3)</Text>
+                    <Text style={{ fontFamily: FONT.regular, color: COLORS.muted, fontSize: 12 }}>Resolution (FFmpeg)</Text>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                       {resolutions.map((r) => (
                         <Chip key={r.id} label={r.label} active={resolution === r.id} onPress={() => setResolution(r.id)} />
@@ -389,6 +399,12 @@ export default function ConfigureScreen() {
                         <Text style={{ fontFamily: FONT.regular, color: COLORS.muted, fontSize: 12 }}>FPS</Text>
                         <AppInput value={fps} onChangeText={setFps} placeholder="Original" keyboardType="numeric" />
                       </View>
+                      <View style={{ flex: 1, gap: 4 }}>
+                        <Text style={{ fontFamily: FONT.regular, color: COLORS.muted, fontSize: 12 }}>Video kbps</Text>
+                        <AppInput value={videoBitrateKbps} onChangeText={setVideoBitrateKbps} placeholder="Auto" keyboardType="numeric" />
+                      </View>
+                    </View>
+                    <View style={{ flexDirection: "row", gap: 8 }}>
                       <View style={{ flex: 1, gap: 4 }}>
                         <Text style={{ fontFamily: FONT.regular, color: COLORS.muted, fontSize: 12 }}>Audio bitrate</Text>
                         <AppInput value={audioBitrate} onChangeText={setAudioBitrate} placeholder="128k" />
@@ -410,6 +426,47 @@ export default function ConfigureScreen() {
                         </View>
                       </View>
                     ) : null}
+                  </View>
+                ) : null}
+
+                {showAdvanced && primaryFile.category === "audio" ? (
+                  <View style={{ gap: 12, marginTop: 12 }}>
+                    <View style={{ gap: 4 }}>
+                      <Text style={{ fontFamily: FONT.regular, color: COLORS.muted, fontSize: 12 }}>Audio bitrate (e.g. 128k, 192k, 320k)</Text>
+                      <AppInput value={audioBitrate} onChangeText={setAudioBitrate} placeholder="192k" />
+                    </View>
+                    <Text style={{ fontFamily: FONT.regular, color: COLORS.muted, fontSize: 12 }}>Sample rate</Text>
+                    <View style={{ flexDirection: "row", gap: 8 }}>
+                      {[
+                        { label: "Auto", val: "0" },
+                        { label: "44.1 kHz", val: "44100" },
+                        { label: "48 kHz", val: "48000" },
+                      ].map((sr) => (
+                        <Chip
+                          key={sr.val}
+                          label={sr.label}
+                          active={sampleRate === sr.val}
+                          onPress={() => setSampleRate(sr.val)}
+                          style={{ flex: 1 }}
+                        />
+                      ))}
+                    </View>
+                    <Text style={{ fontFamily: FONT.regular, color: COLORS.muted, fontSize: 12 }}>Channels</Text>
+                    <View style={{ flexDirection: "row", gap: 8 }}>
+                      {[
+                        { label: "Auto", val: "0" },
+                        { label: "Mono", val: "1" },
+                        { label: "Stereo", val: "2" },
+                      ].map((ch) => (
+                        <Chip
+                          key={ch.val}
+                          label={ch.label}
+                          active={audioChannels === ch.val}
+                          onPress={() => setAudioChannels(ch.val)}
+                          style={{ flex: 1 }}
+                        />
+                      ))}
+                    </View>
                   </View>
                 ) : null}
               </Card>
