@@ -8,6 +8,14 @@ import { useTheme } from "@/context/ThemeContext";
 import { checkHealth, getApiBaseUrl, setApiBaseUrl } from "@/services/api";
 import { clearTempCache, getStorageUsageBytes } from "@/services/localStorage";
 import { formatBytes } from "@/utils/format";
+import {
+  AiModelStatus,
+  deleteAiModel,
+  downloadAiModel,
+  getAiModelStatus,
+  isAiModuleAvailable,
+  subscribeAiProgress,
+} from "../../modules/convertx-ai";
 
 export default function SettingsScreen() {
   const { mode, setMode, colors } = useTheme();
@@ -17,20 +25,59 @@ export default function SettingsScreen() {
   const [savedNotice, setSavedNotice] = useState("");
   const [storageStats, setStorageStats] = useState({ outputsBytes: 0, tempBytes: 0 });
   const [engines, setEngines] = useState<Record<string, boolean>>({});
+  const [aiStatus, setAiStatus] = useState<AiModelStatus | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiMsg, setAiMsg] = useState("");
 
   const refreshStorage = async () => {
     setStorageStats(await getStorageUsageBytes());
   };
 
+  const refreshAiStatus = async () => {
+    try {
+      setAiStatus(await getAiModelStatus());
+    } catch {
+      setAiStatus(null);
+    }
+  };
+
   useEffect(() => {
     getApiBaseUrl().then(setApiUrl);
     refreshStorage();
+    refreshAiStatus();
     if (engineMode === "cloud") {
       checkHealth()
         .then((h) => setEngines(h.engines || {}))
         .catch(() => {});
     }
   }, [engineMode]);
+
+  const handleDownloadModel = async () => {
+    setAiBusy(true);
+    setAiMsg("Connecting to model mirror...");
+    const unsub = subscribeAiProgress((e) => setAiMsg(e.message || `Downloading (${Math.round(e.progress)}%)...`));
+    try {
+      await downloadAiModel();
+      await refreshAiStatus();
+      setAiMsg("AI model ready offline!");
+    } catch (err) {
+      setAiMsg(err instanceof Error ? err.message : "Model download failed.");
+    } finally {
+      unsub();
+      setAiBusy(false);
+    }
+  };
+
+  const handleDeleteModel = async () => {
+    setAiBusy(true);
+    try {
+      await deleteAiModel();
+      await refreshAiStatus();
+      setAiMsg("AI model deleted to free storage.");
+    } finally {
+      setAiBusy(false);
+    }
+  };
 
   const handleSaveUrl = async () => {
     await setApiBaseUrl(apiUrl);
@@ -54,18 +101,23 @@ export default function SettingsScreen() {
 
   const localCapabilitiesList = [
     "Media3 Hardware Video",
+    "Video → GIF89a",
+    "Video/Audio → WAV & FLAC",
     "Video → M4A/AAC",
     "Audio → MP4 Cover",
+    "SVG Vector Rendering",
     "PDF Merge / Split / Compress",
     "PDF AES-256 Protect / Unlock",
     "PDF → PNG / JPG / TXT / DOCX",
     "DOCX & EPUB ↔ HTML/PDF/TXT",
     "ZIP ↔ 7Z ↔ TAR ↔ TAR.GZ",
+    "RAR4 Read-Only Extract",
     "Images (JPG/PNG/WebP/HEIC/AVIF/BMP/ICO)",
     "Images → PDF",
     "Excel (XLSX ↔ CSV/JSON/PDF)",
     "Data (JSON ↔ CSV ↔ XML)",
     "QR Code (SVG)",
+    "Optional AI Cutout (ONNX)",
     "SQLite History",
   ];
 
@@ -115,7 +167,7 @@ export default function SettingsScreen() {
 
         {/* Active On-Device Engines */}
         <View style={{ backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.border, padding: 16, gap: 10 }}>
-          <Text style={{ fontSize: 15, fontWeight: "700", color: colors.text }}>Active On-Device Engines (Phase 3)</Text>
+          <Text style={{ fontSize: 15, fontWeight: "700", color: colors.text }}>Active On-Device Engines (Phase 4)</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
             {localCapabilitiesList.map((label) => (
               <View
@@ -136,8 +188,47 @@ export default function SettingsScreen() {
             ))}
           </View>
           <Text style={{ fontSize: 11, color: colors.muted }}>
-            All core on-device categories active offline 24/7 — zero server required.
+            All core on-device engines active offline 24/7 — zero server required.
           </Text>
+        </View>
+
+        {/* Optional On-Device AI Model */}
+        <View style={{ backgroundColor: colors.card, borderRadius: 18, borderWidth: 1, borderColor: colors.border, padding: 16, gap: 10 }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+            <Text style={{ fontSize: 15, fontWeight: "700", color: colors.text }}>On-Device AI Model</Text>
+            <Text style={{ fontSize: 11, fontWeight: "700", color: aiStatus?.downloaded ? "#00C2A8" : "#F59E0B" }}>
+              {aiStatus?.downloaded ? "Installed" : "Optional · 4.6 MB"}
+            </Text>
+          </View>
+          <Text style={{ fontSize: 12, color: colors.muted, lineHeight: 17 }}>
+            {aiStatus?.modelName || "U2-Netp (Apache-2.0)"} powers offline background removal and is downloaded only on demand.
+            {aiStatus?.downloaded ? ` Size on disk: ${formatBytes(aiStatus.sizeBytes)}.` : ""}
+          </Text>
+          {aiMsg ? <Text style={{ fontSize: 11, color: colors.secondary }}>{aiMsg}</Text> : null}
+          {aiStatus?.downloaded ? (
+            <TouchableOpacity
+              onPress={handleDeleteModel}
+              disabled={aiBusy}
+              style={{ backgroundColor: "#EF44441A", borderRadius: 12, paddingVertical: 11, alignItems: "center" }}
+            >
+              <Text style={{ color: "#EF4444", fontWeight: "700", fontSize: 13 }}>Delete AI Model</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              onPress={handleDownloadModel}
+              disabled={aiBusy || !isAiModuleAvailable}
+              style={{
+                backgroundColor: aiBusy || !isAiModuleAvailable ? colors.elevated : colors.primary,
+                borderRadius: 12,
+                paddingVertical: 11,
+                alignItems: "center",
+              }}
+            >
+              <Text style={{ color: isAiModuleAvailable && !aiBusy ? "#FFF" : colors.muted, fontWeight: "700", fontSize: 13 }}>
+                {aiBusy ? "Downloading..." : isAiModuleAvailable ? "Download Model (4.6 MB)" : "Requires Android APK"}
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* Storage Manager */}

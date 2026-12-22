@@ -6,6 +6,8 @@ import androidx.core.os.bundleOf
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import com.github.junrar.Archive
+import com.github.junrar.exception.RarException
 import org.apache.commons.compress.archivers.sevenz.SevenZArchiveEntry
 import org.apache.commons.compress.archivers.sevenz.SevenZFile
 import org.apache.commons.compress.archivers.sevenz.SevenZOutputFile
@@ -19,6 +21,10 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.OutputStream
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -171,6 +177,82 @@ class ConvertXArchiveModule : Module() {
               lines.add("[FILE] ${entry.name} (${totalBytes - before} bytes)")
             }
           }
+        }
+      }
+      "rar" -> {
+        val executor = Executors.newSingleThreadExecutor()
+        val future = executor.submit<List<String>> {
+          val rarLines = mutableListOf<String>()
+          var rarEntries = 0
+          var rarTotalBytes = 0L
+          try {
+            Archive(inputFile).use { archive ->
+              if (archive.isEncrypted) {
+                throw CodedException("ERR_ENCRYPTED", "Password-protected RAR archives are not supported offline.", null)
+              }
+              while (true) {
+                val header = archive.nextFileHeader() ?: break
+                rarEntries++
+                if (rarEntries > maxEntries) {
+                  throw CodedException("ERR_LIMIT", "Archive exceeds $maxEntries entries", null)
+                }
+                val normalizedName = header.fileName.replace('\\', '/')
+                if (header.isEncrypted) {
+                  throw CodedException("ERR_ENCRYPTED", "Encrypted RAR entry blocked: $normalizedName", null)
+                }
+                val target = safeTarget(destDir, normalizedName)
+                if (header.isDirectory) {
+                  target.mkdirs()
+                  rarLines.add("[DIR]  $normalizedName")
+                } else {
+                  target.parentFile?.mkdirs()
+                  val before = rarTotalBytes
+                  FileOutputStream(target).use { fos ->
+                    val bounded = object : OutputStream() {
+                      override fun write(b: Int) {
+                        rarTotalBytes++
+                        if (rarTotalBytes > maxTotalUncompressedBytes) {
+                          throw CodedException("ERR_BOMB", "Archive aborted: exceeded 150 MB uncompressed safety limit", null)
+                        }
+                        fos.write(b)
+                      }
+
+                      override fun write(b: ByteArray, off: Int, len: Int) {
+                        rarTotalBytes += len
+                        if (rarTotalBytes > maxTotalUncompressedBytes) {
+                          throw CodedException("ERR_BOMB", "Archive aborted: exceeded 150 MB uncompressed safety limit", null)
+                        }
+                        fos.write(b, off, len)
+                      }
+                    }
+                    archive.extractFile(header, bounded)
+                  }
+                  rarLines.add("[FILE] $normalizedName (${rarTotalBytes - before} bytes)")
+                }
+              }
+            }
+          } catch (e: CodedException) {
+            throw e
+          } catch (e: RarException) {
+            throw CodedException(
+              "ERR_RAR",
+              "Could not unpack RAR offline (RAR4 unencrypted only; RAR5/encrypted archives require Cloud mode). ${e.message ?: ""}".trim(),
+              e
+            )
+          }
+          rarLines
+        }
+        try {
+          lines.addAll(future.get(60, TimeUnit.SECONDS))
+        } catch (e: TimeoutException) {
+          future.cancel(true)
+          throw CodedException("ERR_TIMEOUT", "RAR extraction timed out after 60 seconds.", e)
+        } catch (e: java.util.concurrent.ExecutionException) {
+          val cause = e.cause
+          if (cause is CodedException) throw cause
+          throw CodedException("ERR_RAR", cause?.message ?: "Failed to extract RAR archive.", cause)
+        } finally {
+          executor.shutdownNow()
         }
       }
       else -> throw CodedException("ERR_FORMAT", "Unsupported source archive format: $format", null)

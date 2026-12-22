@@ -1,0 +1,40 @@
+apply plugin: 'com.android.library'
+
+group = 'com.convertx'
+version = '1.0.0'
+
+def expoModulesCorePlugin = new File(project(":expo-modules-core").projectDir.absolutePath, "ExpoModulesCorePlugin.gradle")
+apply from: expoModulesCorePlugin
+applyKotlinExpoModulesCorePlugin()
+useCoreDependencies()
+useDefaultAndroidSdkVersions()
+
+android {
+  namespace "com.convertx.ai"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+  packagingOptions {
+    jniLibs {
+      excludes += [
+        "lib/armeabi-v7a/libonnxruntime*.so",
+        "lib/x86/libonnxruntime*.so",
+        "lib/x86_64/libonnxruntime*.so"
+      ]
+    }
+    resources {
+      excludes += [
+        "META-INF/DEPENDENCIES",
+        "META-INF/LICENSE",
+        "META-INF/LICENSE.txt",
+        "META-INF/NOTICE",
+        "META-INF/NOTICE.txt"
+      ]
+    }
+  }
+}
+
+dependencies {
+  implementation "com.microsoft.onnxruntime:onnxruntime-android:1.22.0"
+}

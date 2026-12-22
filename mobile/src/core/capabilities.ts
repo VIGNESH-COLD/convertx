@@ -49,11 +49,12 @@ export const FORMAT_INFO: Record<string, FormatInfo> = {
   m4a: { category: "audio", name: "M4A", mime: "audio/mp4", ext: ".m4a" },
   flac: { category: "audio", name: "FLAC", mime: "audio/flac", ext: ".flac" },
   ogg: { category: "audio", name: "OGG", mime: "audio/ogg", ext: ".ogg" },
-  // Archives (Apache Commons Compress + XZ)
+  // Archives (Apache Commons Compress + XZ + Junrar)
   zip: { category: "archive", name: "ZIP", mime: "application/zip", ext: ".zip" },
   "7z": { category: "archive", name: "7Z", mime: "application/x-7z-compressed", ext: ".7z" },
   tar: { category: "archive", name: "TAR", mime: "application/x-tar", ext: ".tar" },
   "tar.gz": { category: "archive", name: "TAR.GZ", mime: "application/gzip", ext: ".tar.gz" },
+  rar: { category: "archive", name: "RAR", mime: "application/vnd.rar", ext: ".rar" },
   // Data / Other
   json: { category: "other", name: "JSON", mime: "application/json", ext: ".json" },
   xml: { category: "other", name: "XML", mime: "application/xml", ext: ".xml" },
@@ -76,7 +77,7 @@ export const EXTENSION_ALIASES: Record<string, string> = {
 };
 
 /**
- * Strictly supported 100% on-device conversions (Phases 1–3).
+ * Strictly supported 100% on-device conversions (Phases 1–4).
  */
 export const LOCAL_CONVERSION_MATRIX: Record<string, string[]> = {
   // Images
@@ -88,6 +89,7 @@ export const LOCAL_CONVERSION_MATRIX: Record<string, string[]> = {
   avif: ["jpg", "png", "webp", "bmp", "ico", "pdf"],
   tiff: ["jpg", "png", "webp", "pdf"],
   gif: ["png", "jpg", "webp", "bmp", "pdf"],
+  svg: ["png", "jpg", "webp", "bmp", "ico", "pdf"],
   // PDF (native PdfRenderer + PDFBox-Android + docx builder)
   pdf: ["png", "jpg", "txt", "docx"],
   // Documents & eBooks
@@ -101,24 +103,25 @@ export const LOCAL_CONVERSION_MATRIX: Record<string, string[]> = {
   // Data
   json: ["csv", "xml", "xlsx", "txt"],
   xml: ["json", "csv", "txt"],
-  // Video (Hardware Media3 Transformer)
-  mp4: ["mp4", "m4a", "aac"],
-  mov: ["mp4", "m4a", "aac"],
-  mkv: ["mp4", "m4a", "aac"],
-  webm: ["mp4", "m4a", "aac"],
-  avi: ["mp4", "m4a", "aac"],
-  // Audio
-  mp3: ["m4a", "mp4"],
-  wav: ["m4a", "mp4"],
-  aac: ["m4a", "mp4"],
-  m4a: ["mp4"],
-  flac: ["m4a", "mp4"],
-  ogg: ["m4a", "mp4"],
-  // Archives (Native Commons Compress + XZ)
+  // Video (Hardware Media3 Transformer + GIF89a + PCM WAV/FLAC)
+  mp4: ["mp4", "gif", "m4a", "aac", "wav", "flac"],
+  mov: ["mp4", "gif", "m4a", "aac", "wav", "flac"],
+  mkv: ["mp4", "gif", "m4a", "aac", "wav", "flac"],
+  webm: ["mp4", "gif", "m4a", "aac", "wav", "flac"],
+  avi: ["mp4", "gif", "m4a", "aac", "wav", "flac"],
+  // Audio (Media3 + PCM WAV + Pure-Java FLAC)
+  mp3: ["m4a", "wav", "flac", "mp4"],
+  wav: ["m4a", "flac", "mp4"],
+  aac: ["m4a", "wav", "flac", "mp4"],
+  m4a: ["wav", "flac", "mp4"],
+  flac: ["m4a", "wav", "mp4"],
+  ogg: ["m4a", "wav", "flac", "mp4"],
+  // Archives (Native Commons Compress + XZ + Junrar read-only)
   zip: ["7z", "tar", "tar.gz"],
   "7z": ["zip", "tar", "tar.gz"],
   tar: ["zip", "7z", "tar.gz"],
   "tar.gz": ["zip", "7z", "tar"],
+  rar: ["zip", "7z", "tar", "tar.gz"],
 };
 
 export const LOCAL_LIMITATIONS: Record<string, string> = {
@@ -129,17 +132,21 @@ export const LOCAL_LIMITATIONS: Record<string, string> = {
   "avif->jpg": "Uses Android native ImageDecoder (Android 12+ recommended).",
   "gif->png": "Exports the first frame as a static PNG image.",
   "gif->jpg": "Exports the first frame as a static JPEG image on a white background.",
+  "svg->png": "Rendered natively via AndroidSVG (max 1024px edge by default; external linked fonts/images are skipped).",
   "pdf->png": "Renders page 1 as PNG. Use Tools → PDF to Images to export all pages into a ZIP.",
   "pdf->jpg": "Renders page 1 as JPG. Use Tools → PDF to Images to export all pages into a ZIP.",
   "pdf->txt": "Extracts selectable text. Scanned image-only PDFs require OCR.",
   "mp4->mp4": "Re-encodes/compresses using your phone's hardware H.264 encoder (Media3).",
+  "mp4->gif": "Exports up to 10s (configurable), max 480px width using a 256-color GIF89a palette to protect RAM & battery.",
   "mkv->mp4": "Depends on codecs supported by your device's hardware MediaCodec decoder.",
   "avi->mp4": "Legacy AVI codecs vary by device; H.264/AAC works best on Media3.",
   "mp3->mp4": "Generates a ConvertX waveform card video paired with your audio track.",
   "wav->mp4": "Generates a ConvertX waveform card video paired with your audio track.",
+  "mp3->flac": "Lossless FLAC container (larger file size; quality matches decoded source).",
   "xlsx->pdf": "Renders the active worksheet as a clean HTML table PDF on-device.",
   "csv->pdf": "Renders up to 500 rows cleanly as a paginated PDF table on-device.",
   "zip->7z": "7Z compression uses pure-Java LZMA2; very large archives may take longer on mobile CPUs.",
+  "rar->zip": "Offline RAR extraction supports unencrypted RAR4 archives via Junrar 8.1.2 (RAR5/password-protected RAR requires Cloud mode).",
 };
 
 export const LOCAL_PRESETS: SmartPreset[] = [
@@ -160,15 +167,15 @@ export const LOCAL_CATEGORIES: CategoryItem[] = [
   {
     id: "image",
     title: "Images",
-    subtitle: "JPG, PNG, WebP, HEIC, BMP, ICO",
+    subtitle: "JPG, PNG, WebP, HEIC, SVG, ICO",
     icon: "image",
     color: "#00C2A8",
-    formats: ["jpg", "png", "webp", "heic", "avif", "bmp", "ico", "gif"],
+    formats: ["jpg", "png", "webp", "heic", "avif", "svg", "bmp", "ico", "gif"],
   },
   {
     id: "video",
     title: "Videos",
-    subtitle: "Hardware Media3 → MP4 / M4A",
+    subtitle: "MP4, GIF, M4A, WAV, FLAC",
     icon: "film",
     color: "#F59E0B",
     formats: ["mp4", "mov", "mkv", "webm", "avi"],
@@ -176,7 +183,7 @@ export const LOCAL_CATEGORIES: CategoryItem[] = [
   {
     id: "audio",
     title: "Audio",
-    subtitle: "MP3, WAV, FLAC → M4A / MP4",
+    subtitle: "M4A, WAV, FLAC, Audio → MP4",
     icon: "music",
     color: "#EC4899",
     formats: ["mp3", "wav", "aac", "m4a", "flac", "ogg"],
@@ -184,10 +191,10 @@ export const LOCAL_CATEGORIES: CategoryItem[] = [
   {
     id: "archive",
     title: "Archives",
-    subtitle: "ZIP ↔ 7Z ↔ TAR ↔ TAR.GZ",
+    subtitle: "ZIP, 7Z, TAR, TAR.GZ, RAR4",
     icon: "archive",
     color: "#3B82F6",
-    formats: ["zip", "7z", "tar", "tar.gz"],
+    formats: ["zip", "7z", "tar", "tar.gz", "rar"],
   },
   {
     id: "other",
@@ -200,18 +207,18 @@ export const LOCAL_CATEGORIES: CategoryItem[] = [
 ];
 
 export const LOCAL_POPULAR: PopularConversion[] = [
+  { id: "mp4-gif", source: "mp4", target: "gif", label: "Video to GIF", category: "video" },
+  { id: "svg-png", source: "svg", target: "png", label: "SVG to PNG", category: "image" },
+  { id: "mp3-wav", source: "mp3", target: "wav", label: "MP3 to WAV", category: "audio" },
+  { id: "wav-flac", source: "wav", target: "flac", label: "WAV to FLAC", category: "audio" },
+  { id: "rar-zip", source: "rar", target: "zip", label: "RAR to ZIP", category: "archive" },
   { id: "pdf-docx", source: "pdf", target: "docx", label: "PDF to Word", category: "document" },
   { id: "docx-pdf", source: "docx", target: "pdf", label: "Word to PDF", category: "document" },
   { id: "zip-7z", source: "zip", target: "7z", label: "ZIP to 7Z", category: "archive" },
   { id: "epub-pdf", source: "epub", target: "pdf", label: "EPUB to PDF", category: "document" },
   { id: "mp4-m4a", source: "mp4", target: "m4a", label: "Video to Audio", category: "video" },
-  { id: "mp4-mp4", source: "mp4", target: "mp4", label: "Compress Video", category: "video" },
-  { id: "pdf-png", source: "pdf", target: "png", label: "PDF to PNG", category: "document" },
-  { id: "jpg-webp", source: "jpg", target: "webp", label: "JPG to WebP", category: "image" },
   { id: "png-ico", source: "png", target: "ico", label: "PNG to ICO", category: "image" },
-  { id: "mp3-mp4", source: "mp3", target: "mp4", label: "Audio to MP4", category: "audio" },
   { id: "xlsx-csv", source: "xlsx", target: "csv", label: "Excel to CSV", category: "document" },
-  { id: "json-csv", source: "json", target: "csv", label: "JSON to CSV", category: "other" },
 ];
 
 export const LOCAL_TOOLS: SpecialTool[] = [
@@ -296,12 +303,22 @@ export const LOCAL_TOOLS: SpecialTool[] = [
     icon: "package",
   },
   {
+    id: "remove_bg",
+    title: "Remove Background (AI)",
+    description: "Optional on-device U2-Netp cutout (4.6 MB one-time download)",
+    category: "image",
+    multiple: false,
+    accepted: ["jpg", "png", "webp", "bmp", "heic"],
+    output: "png",
+    icon: "scissors",
+  },
+  {
     id: "archive_extract",
     title: "Extract Archive",
-    description: "Safely unpack ZIP, 7Z, TAR, or TAR.GZ offline",
+    description: "Safely unpack ZIP, 7Z, TAR, TAR.GZ, or RAR4 offline",
     category: "archive",
     multiple: false,
-    accepted: ["zip", "7z", "tar", "tar.gz"],
+    accepted: ["zip", "7z", "tar", "tar.gz", "rar"],
     output: "txt",
     icon: "folder-open",
   },
@@ -382,10 +399,24 @@ export function getLocalCompatibleTargets(sourceFormat: string): string[] {
 }
 
 export function getLocalLimitation(source: string, target: string): string | null {
-  const key = `${normalizeFormat(source)}->${normalizeFormat(target)}`;
+  const src = normalizeFormat(source);
+  const tgt = normalizeFormat(target);
+  const key = `${src}->${tgt}`;
   if (LOCAL_LIMITATIONS[key]) return LOCAL_LIMITATIONS[key];
-  if (["mp3", "wav", "aac", "flac", "ogg"].includes(normalizeFormat(source)) && normalizeFormat(target) === "mp4") {
+  if (["mp3", "wav", "aac", "flac", "ogg", "m4a"].includes(src) && tgt === "mp4") {
     return LOCAL_LIMITATIONS["mp3->mp4"];
+  }
+  if (["mp4", "mov", "mkv", "webm", "avi"].includes(src) && tgt === "gif") {
+    return LOCAL_LIMITATIONS["mp4->gif"];
+  }
+  if (["mp3", "aac", "ogg", "m4a"].includes(src) && tgt === "flac") {
+    return LOCAL_LIMITATIONS["mp3->flac"];
+  }
+  if (src === "rar") {
+    return LOCAL_LIMITATIONS["rar->zip"];
+  }
+  if (src === "svg") {
+    return LOCAL_LIMITATIONS["svg->png"];
   }
   return null;
 }

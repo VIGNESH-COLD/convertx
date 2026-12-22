@@ -15,6 +15,17 @@ android {
     versionCode 1
     versionName "1.0.0"
   }
+  packagingOptions {
+    resources {
+      excludes += [
+        "META-INF/DEPENDENCIES",
+        "META-INF/LICENSE",
+        "META-INF/LICENSE.txt",
+        "META-INF/NOTICE",
+        "META-INF/NOTICE.txt"
+      ]
+    }
+  }
 }
 
 dependencies {
@@ -22,4 +33,6 @@ dependencies {
   implementation "androidx.media3:media3-common:$media3Version"
   implementation "androidx.media3:media3-effect:$media3Version"
   implementation "androidx.media3:media3-transformer:$media3Version"
+  implementation "com.caverock:androidsvg-aar:1.4"
+  implementation "net.sourceforge.javaflacencoder:java-flac-encoder:0.3.7"
 }

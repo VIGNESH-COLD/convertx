@@ -35,6 +35,8 @@ import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import com.caverock.androidsvg.SVG
+import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -50,6 +52,7 @@ class ConvertXMediaModule : Module() {
   private val mainHandler = Handler(Looper.getMainLooper())
   private var activeTransformer: Transformer? = null
   private var progressRunnable: Runnable? = null
+  @Volatile private var cancelRequested: Boolean = false
 
   private val context: Context
     get() = appContext.reactContext ?: throw CodedException("ERR_CONTEXT", "React context is unavailable", null)
@@ -507,7 +510,198 @@ class ConvertXMediaModule : Module() {
       )
     }
 
+    AsyncFunction("renderSvg") { inputUri: String, outputPath: String, targetFormat: String, quality: Int, maxDimension: Int ->
+      val outFile = ensureParent(outputPath)
+      val svg = context.contentResolver.openInputStream(parseUri(inputUri))?.use { input ->
+        SVG.getFromInputStream(input)
+      } ?: throw CodedException("ERR_SVG", "Unable to read SVG file", null)
+
+      val docW = svg.documentWidth
+      val docH = svg.documentHeight
+      val vb = svg.documentViewBox
+      val rawW = if (docW > 0f) docW else if (vb != null && vb.width() > 0f) vb.width() else 512f
+      val rawH = if (docH > 0f) docH else if (vb != null && vb.height() > 0f) vb.height() else 512f
+      val maxDim = maxDimension.coerceIn(64, 4096).toFloat()
+      val scale = maxDim / maxOf(rawW, rawH)
+      val outW = (rawW * scale).toInt().coerceIn(16, 4096)
+      val outH = (rawH * scale).toInt().coerceIn(16, 4096)
+
+      svg.setDocumentWidth(outW.toFloat())
+      svg.setDocumentHeight(outH.toFloat())
+
+      val bitmap = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+      val canvas = Canvas(bitmap)
+      val tgt = targetFormat.lowercase()
+      if (tgt == "jpg" || tgt == "jpeg" || tgt == "bmp") {
+        canvas.drawColor(Color.WHITE)
+      }
+      svg.renderToCanvas(canvas)
+
+      val q = quality.coerceIn(15, 100)
+      try {
+        when (tgt) {
+          "bmp" -> writeBmp(bitmap, outFile)
+          "ico" -> writeIco(bitmap, outFile, 256)
+          "png" -> FileOutputStream(outFile).use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+          "webp" -> {
+            val fmt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+              Bitmap.CompressFormat.WEBP_LOSSY
+            } else {
+              @Suppress("DEPRECATION")
+              Bitmap.CompressFormat.WEBP
+            }
+            FileOutputStream(outFile).use { bitmap.compress(fmt, q, it) }
+          }
+          else -> FileOutputStream(outFile).use { bitmap.compress(Bitmap.CompressFormat.JPEG, q, it) }
+        }
+      } finally {
+        bitmap.recycle()
+      }
+
+      return@AsyncFunction bundleOf(
+        "uri" to Uri.fromFile(outFile).toString(),
+        "sizeBytes" to outFile.length().toDouble()
+      )
+    }
+
+    AsyncFunction("videoToGif") { inputUri: String, outputPath: String, options: Map<String, Any?> ->
+      cancelRequested = false
+      val outFile = ensureParent(outputPath)
+      val fps = ((options["fps"] as? Number)?.toInt() ?: 8).coerceIn(2, 15)
+      val maxWidth = ((options["maxWidth"] as? Number)?.toInt() ?: 480).coerceIn(120, 720)
+      val maxDurationSec = ((options["maxDurationSec"] as? Number)?.toInt() ?: 10).coerceIn(1, 20)
+
+      val retriever = MediaMetadataRetriever()
+      try {
+        retriever.setDataSource(context, parseUri(inputUri))
+        val durationMs = (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 3000L)
+          .coerceAtLeast(250L)
+        val srcW = (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: maxWidth)
+          .coerceAtLeast(1)
+        val srcH = (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 270)
+          .coerceAtLeast(1)
+
+        val scale = (maxWidth.toFloat() / srcW.toFloat()).coerceAtMost(1f)
+        val gifW = ((srcW * scale).toInt() and 0xFFFE).coerceAtLeast(64)
+        val gifH = ((srcH * scale).toInt() and 0xFFFE).coerceAtLeast(64)
+
+        val clipMs = min(durationMs, maxDurationSec * 1000L)
+        val frameStepMs = (1000.0 / fps).toLong().coerceAtLeast(66L)
+        val totalFrames = (clipMs / frameStepMs).toInt().coerceIn(1, 160)
+
+        BufferedOutputStream(FileOutputStream(outFile), 65536).use { bos ->
+          val encoder = AnimatedGifEncoder(gifW, gifH, bos, loopCount = 0)
+          for (i in 0 until totalFrames) {
+            if (cancelRequested) {
+              throw CodedException("ERR_CANCELLED", "GIF conversion cancelled.", null)
+            }
+            val timeUs = i * frameStepMs * 1000L
+            val frame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+              retriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, gifW, gifH)
+            } else {
+              retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            }
+            if (frame != null) {
+              encoder.addFrame(frame, frameStepMs.toInt())
+              frame.recycle()
+            }
+            val pct = ((i + 1) * 95.0 / totalFrames).coerceIn(1.0, 95.0)
+            sendEvent(
+              "onMediaProgress",
+              bundleOf("progress" to pct, "message" to "Encoding GIF frame ${i + 1}/$totalFrames")
+            )
+          }
+          encoder.finish()
+        }
+        sendEvent("onMediaProgress", bundleOf("progress" to 100.0, "message" to "GIF ready"))
+        return@AsyncFunction bundleOf(
+          "uri" to Uri.fromFile(outFile).toString(),
+          "sizeBytes" to outFile.length().toDouble(),
+          "durationMs" to clipMs.toDouble()
+        )
+      } catch (e: CodedException) {
+        if (outFile.exists()) outFile.delete()
+        throw e
+      } catch (e: Exception) {
+        if (outFile.exists()) outFile.delete()
+        throw CodedException("ERR_GIF", e.message ?: "Failed to create animated GIF.", e)
+      } finally {
+        try {
+          retriever.release()
+        } catch (_: Exception) {
+        }
+      }
+    }
+
+    AsyncFunction("convertToWav") { inputUri: String, outputPath: String ->
+      cancelRequested = false
+      val outFile = ensureParent(outputPath)
+      val tmpPcm = File(context.cacheDir, "cx_pcm_${System.nanoTime()}.raw")
+      try {
+        sendEvent("onMediaProgress", bundleOf("progress" to 5.0, "message" to "Decoding audio stream..."))
+        val pcm = AudioPcmConverter.decodeToPcmFile(
+          context = context,
+          inputUri = parseUri(inputUri),
+          tempPcmFile = tmpPcm,
+          isCancelled = { cancelRequested },
+          onProgress = { pct, msg -> sendEvent("onMediaProgress", bundleOf("progress" to pct, "message" to msg)) }
+        )
+        sendEvent("onMediaProgress", bundleOf("progress" to 85.0, "message" to "Writing RIFF WAVE header..."))
+        AudioPcmConverter.pcmToWav(pcm, outFile)
+        sendEvent("onMediaProgress", bundleOf("progress" to 100.0, "message" to "WAV ready"))
+        return@AsyncFunction bundleOf(
+          "uri" to Uri.fromFile(outFile).toString(),
+          "sizeBytes" to outFile.length().toDouble()
+        )
+      } catch (e: InterruptedException) {
+        if (outFile.exists()) outFile.delete()
+        throw CodedException("ERR_CANCELLED", "WAV conversion cancelled.", e)
+      } catch (e: Exception) {
+        if (outFile.exists()) outFile.delete()
+        throw CodedException("ERR_WAV", e.message ?: "WAV conversion failed.", e)
+      } finally {
+        tmpPcm.delete()
+      }
+    }
+
+    AsyncFunction("convertToFlac") { inputUri: String, outputPath: String ->
+      cancelRequested = false
+      val outFile = ensureParent(outputPath)
+      val tmpPcm = File(context.cacheDir, "cx_pcm_${System.nanoTime()}.raw")
+      try {
+        sendEvent("onMediaProgress", bundleOf("progress" to 5.0, "message" to "Decoding audio stream..."))
+        val pcm = AudioPcmConverter.decodeToPcmFile(
+          context = context,
+          inputUri = parseUri(inputUri),
+          tempPcmFile = tmpPcm,
+          isCancelled = { cancelRequested },
+          onProgress = { pct, msg -> sendEvent("onMediaProgress", bundleOf("progress" to pct, "message" to msg)) }
+        )
+        sendEvent("onMediaProgress", bundleOf("progress" to 72.0, "message" to "Compressing lossless FLAC..."))
+        AudioPcmConverter.pcmToFlac(
+          pcm = pcm,
+          outputFile = outFile,
+          isCancelled = { cancelRequested },
+          onProgress = { pct, msg -> sendEvent("onMediaProgress", bundleOf("progress" to pct, "message" to msg)) }
+        )
+        sendEvent("onMediaProgress", bundleOf("progress" to 100.0, "message" to "FLAC ready"))
+        return@AsyncFunction bundleOf(
+          "uri" to Uri.fromFile(outFile).toString(),
+          "sizeBytes" to outFile.length().toDouble()
+        )
+      } catch (e: InterruptedException) {
+        if (outFile.exists()) outFile.delete()
+        throw CodedException("ERR_CANCELLED", "FLAC conversion cancelled.", e)
+      } catch (e: Exception) {
+        if (outFile.exists()) outFile.delete()
+        throw CodedException("ERR_FLAC", e.message ?: "FLAC conversion failed.", e)
+      } finally {
+        tmpPcm.delete()
+      }
+    }
+
     AsyncFunction("cancelActive") {
+      cancelRequested = true
       mainHandler.post {
         stopProgressPolling()
         try {

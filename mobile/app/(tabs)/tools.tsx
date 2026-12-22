@@ -20,6 +20,12 @@ import { useTheme } from "@/context/ThemeContext";
 import { runSpecialTool, uploadFile } from "@/services/api";
 import { runLocalToolJob } from "@/services/localConverters";
 import { SpecialTool } from "@/types/api";
+import {
+  downloadAiModel,
+  getAiModelStatus,
+  isAiModuleAvailable,
+  subscribeAiProgress,
+} from "../../modules/convertx-ai";
 
 export default function ToolsScreen() {
   const router = useRouter();
@@ -31,6 +37,9 @@ export default function ToolsScreen() {
   const [extraOption, setExtraOption] = useState("svg");
   const [pickedFiles, setPickedFiles] = useState<Array<{ uri: string; name: string; uploadedId?: string }>>([]);
   const [busy, setBusy] = useState(false);
+  const [aiReady, setAiReady] = useState(false);
+  const [aiDownloading, setAiDownloading] = useState(false);
+  const [aiProgressText, setAiProgressText] = useState("");
 
   const tools = capabilities.tools;
 
@@ -39,6 +48,28 @@ export default function ToolsScreen() {
     setTextInput("");
     setExtraOption(tool.id === "archive_create" ? "zip" : tool.id === "qr_generate" ? "svg" : "png");
     setPickedFiles([]);
+    setAiProgressText("");
+    if (tool.id === "remove_bg") {
+      getAiModelStatus().then((st) => setAiReady(st.downloaded)).catch(() => setAiReady(false));
+    }
+  };
+
+  const handleDownloadAiModel = async () => {
+    setAiDownloading(true);
+    setAiProgressText("Starting download (~4.6 MB)...");
+    const unsub = subscribeAiProgress((e) => setAiProgressText(e.message || `Downloading (${Math.round(e.progress)}%)...`));
+    try {
+      await downloadAiModel();
+      setAiReady(true);
+      setAiProgressText("Model downloaded & ready offline!");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Could not download AI model.";
+      setAiProgressText(msg);
+      if (Platform.OS !== "web") Alert.alert("Download Failed", msg);
+    } finally {
+      unsub();
+      setAiDownloading(false);
+    }
   };
 
   const needsTextOnly = (id?: string) => id === "qr_generate" || id === "text_to_pdf";
@@ -129,7 +160,9 @@ export default function ToolsScreen() {
 
   const canRun = needsTextOnly(selectedTool?.id)
     ? textInput.trim().length > 0
-    : pickedFiles.length > 0;
+    : selectedTool?.id === "remove_bg" && engineMode === "local"
+      ? pickedFiles.length > 0 && aiReady
+      : pickedFiles.length > 0;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={["top"]}>
@@ -138,7 +171,7 @@ export default function ToolsScreen() {
           <Text style={{ fontSize: 24, fontWeight: "800", color: colors.text }}>Utility Tools</Text>
           <Text style={{ fontSize: 13, color: colors.muted }}>
             {engineMode === "local"
-              ? "Native PDF suite, Media3 video compression, Images→PDF, QR SVG & ZIP"
+              ? "PDF suite, AI background cutout, Media3 video compression, ZIP/7Z/TAR/RAR4 & QR SVG"
               : "Full cloud PDF suite, archive packer, QR generator & media compressors"}
           </Text>
         </View>
@@ -200,6 +233,49 @@ export default function ToolsScreen() {
               </TouchableOpacity>
             </View>
             <Text style={{ fontSize: 13, color: colors.muted }}>{selectedTool?.description}</Text>
+
+            {selectedTool?.id === "remove_bg" && engineMode === "local" ? (
+              <View
+                style={{
+                  backgroundColor: colors.elevated,
+                  borderRadius: 14,
+                  padding: 12,
+                  gap: 8,
+                }}
+              >
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                  <Text style={{ color: colors.text, fontWeight: "700", fontSize: 13 }}>
+                    U2-Netp Model (4.6 MB)
+                  </Text>
+                  <Text style={{ color: aiReady ? "#00C2A8" : "#F59E0B", fontWeight: "700", fontSize: 11 }}>
+                    {aiReady ? "Ready offline" : "Not downloaded"}
+                  </Text>
+                </View>
+                {aiProgressText ? (
+                  <Text style={{ color: colors.muted, fontSize: 11 }}>{aiProgressText}</Text>
+                ) : null}
+                {!aiReady ? (
+                  <TouchableOpacity
+                    onPress={handleDownloadAiModel}
+                    disabled={aiDownloading || !isAiModuleAvailable}
+                    style={{
+                      backgroundColor: aiDownloading || !isAiModuleAvailable ? colors.border : "#00C2A8",
+                      borderRadius: 10,
+                      paddingVertical: 10,
+                      alignItems: "center",
+                    }}
+                  >
+                    {aiDownloading ? (
+                      <ActivityIndicator color="#FFF" size="small" />
+                    ) : (
+                      <Text style={{ color: "#FFF", fontWeight: "700", fontSize: 13 }}>
+                        {isAiModuleAvailable ? "Download AI Model (4.6 MB)" : "Requires Android APK"}
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            ) : null}
 
             {selectedTool && !needsTextOnly(selectedTool.id) ? (
               <TouchableOpacity

@@ -43,6 +43,24 @@ interface NativeConvertXMedia {
     maxWidth: number,
     maxHeight: number
   ): Promise<MediaConvertResult>;
+  renderSvg(
+    inputUri: string,
+    outputPath: string,
+    targetFormat: string,
+    quality: number,
+    maxDimension: number
+  ): Promise<MediaConvertResult>;
+  videoToGif(
+    inputUri: string,
+    outputPath: string,
+    options: {
+      fps?: number;
+      maxWidth?: number;
+      maxDurationSec?: number;
+    }
+  ): Promise<MediaConvertResult>;
+  convertToWav(inputUri: string, outputPath: string): Promise<MediaConvertResult>;
+  convertToFlac(inputUri: string, outputPath: string): Promise<MediaConvertResult>;
   cancelActive(): Promise<boolean>;
   addListener?(eventName: string, listener: (event: MediaProgressEvent) => void): EventSubscription;
 }
@@ -89,6 +107,36 @@ export async function convertImageAdvancedNative(
 ): Promise<MediaConvertResult> {
   if (!native) throw new Error("Advanced native image conversion requires the Android app build.");
   return native.convertImageAdvanced(inputUri, outputPath, targetFormat, quality, maxWidth, maxHeight);
+}
+
+export async function renderSvgNative(
+  inputUri: string,
+  outputPath: string,
+  targetFormat: string,
+  quality = 92,
+  maxDimension = 1024
+): Promise<MediaConvertResult> {
+  if (!native) throw new Error("Native SVG rendering requires the Android app build.");
+  return native.renderSvg(inputUri, outputPath, targetFormat, quality, maxDimension);
+}
+
+export async function videoToGifNative(
+  inputUri: string,
+  outputPath: string,
+  options: { fps?: number; maxWidth?: number; maxDurationSec?: number } = {}
+): Promise<MediaConvertResult> {
+  if (!native) throw new Error("Video → GIF conversion requires the Android app build.");
+  return native.videoToGif(inputUri, outputPath, options);
+}
+
+export async function convertToWavNative(inputUri: string, outputPath: string): Promise<MediaConvertResult> {
+  if (!native) throw new Error("Native WAV conversion requires the Android app build.");
+  return native.convertToWav(inputUri, outputPath);
+}
+
+export async function convertToFlacNative(inputUri: string, outputPath: string): Promise<MediaConvertResult> {
+  if (!native) throw new Error("Native FLAC conversion requires the Android app build.");
+  return native.convertToFlac(inputUri, outputPath);
 }
 
 export async function cancelMediaConversion(): Promise<void> {

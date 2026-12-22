@@ -16,6 +16,11 @@ import { saveLocalJob } from "@/services/localDb";
 import { checkFreeDiskSpace, ensureLocalDirs, uniqueOutputUri } from "@/services/localStorage";
 import { ConversionJob, UploadedFile } from "@/types/api";
 import {
+  isAiModuleAvailable,
+  removeBackgroundNative,
+  subscribeAiProgress,
+} from "../../../modules/convertx-ai";
+import {
   convertArchiveNative,
   createArchiveNative,
   extractArchiveNative,
@@ -25,10 +30,14 @@ import {
 import {
   audioToMp4Native,
   convertImageAdvancedNative,
+  convertToFlacNative,
+  convertToWavNative,
   convertVideoNative,
   extractAudioNative,
   isMediaModuleAvailable,
+  renderSvgNative,
   subscribeMediaProgress,
+  videoToGifNative,
 } from "../../../modules/convertx-media";
 import {
   compressPdfNative,
@@ -130,8 +139,8 @@ export async function runLocalConversionJob(
     await checkFreeDiskSpace(Math.max(file.size_bytes * 2, 1024 * 1024));
     let res: LocalConvertResult;
 
-    // === ARCHIVES (Native Commons Compress + XZ) ===
-    if (["zip", "7z", "tar", "tar.gz"].includes(src) && ["zip", "7z", "tar", "tar.gz"].includes(tgt)) {
+    // === ARCHIVES (Native Commons Compress + XZ + Junrar RAR4) ===
+    if (["zip", "7z", "tar", "tar.gz", "rar"].includes(src) && ["zip", "7z", "tar", "tar.gz"].includes(tgt)) {
       if (!isArchiveModuleAvailable) {
         throw new Error("Native archive conversion requires the ConvertX Android APK.");
       }
@@ -145,7 +154,7 @@ export async function runLocalConversionJob(
         unsub();
       }
     }
-    // === VIDEO (Hardware Media3 Transformer) ===
+    // === VIDEO (Hardware Media3 Transformer + GIF89a + PCM WAV/FLAC) ===
     else if (["mp4", "mov", "mkv", "webm", "avi"].includes(src)) {
       if (!isMediaModuleAvailable) {
         throw new Error("Hardware video conversion requires the ConvertX Android APK.");
@@ -154,7 +163,23 @@ export async function runLocalConversionJob(
       const outUri = uniqueOutputUri(outName);
       const unsub = subscribeMediaProgress((e) => onProgress?.(e.progress, e.message || "Encoding video..."));
       try {
-        if (tgt === "m4a" || tgt === "aac") {
+        if (tgt === "gif") {
+          onProgress?.(10, "Sampling video frames for animated GIF...");
+          const r = await videoToGifNative(inputUri, outUri, {
+            fps: Number(options.fps) || 8,
+            maxWidth: Number(options.max_width) || 480,
+            maxDurationSec: Number(options.max_duration_sec) || 10,
+          });
+          res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: "gif" };
+        } else if (tgt === "wav") {
+          onProgress?.(10, "Decoding video audio to WAV...");
+          const r = await convertToWavNative(inputUri, outUri);
+          res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: "wav" };
+        } else if (tgt === "flac") {
+          onProgress?.(10, "Encoding video audio to lossless FLAC...");
+          const r = await convertToFlacNative(inputUri, outUri);
+          res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: "flac" };
+        } else if (tgt === "m4a" || tgt === "aac") {
           onProgress?.(10, "Extracting audio track (Media3)...");
           const r = await extractAudioNative(inputUri, outUri);
           res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: tgt };
@@ -170,7 +195,7 @@ export async function runLocalConversionJob(
         unsub();
       }
     }
-    // === AUDIO -> M4A / MP4 (Media3 + Waveform Cover) ===
+    // === AUDIO -> M4A / WAV / FLAC / MP4 (Media3 + PCM + Waveform Cover) ===
     else if (["mp3", "wav", "aac", "m4a", "flac", "ogg"].includes(src)) {
       if (!isMediaModuleAvailable) {
         throw new Error("Native audio conversion requires the ConvertX Android APK.");
@@ -183,6 +208,14 @@ export async function runLocalConversionJob(
           onProgress?.(10, "Rendering waveform cover & muxing MP4...");
           const r = await audioToMp4Native(inputUri, outUri, stem.replace(/[_-]+/g, " "));
           res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: "mp4" };
+        } else if (tgt === "wav") {
+          onProgress?.(10, "Decoding audio to RIFF WAV...");
+          const r = await convertToWavNative(inputUri, outUri);
+          res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: "wav" };
+        } else if (tgt === "flac") {
+          onProgress?.(10, "Encoding lossless FLAC...");
+          const r = await convertToFlacNative(inputUri, outUri);
+          res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: "flac" };
         } else {
           onProgress?.(10, "Converting audio to M4A...");
           const r = await extractAudioNative(inputUri, outUri);
@@ -190,6 +223,30 @@ export async function runLocalConversionJob(
         }
       } finally {
         unsub();
+      }
+    }
+    // === SVG (AndroidSVG vector rasterization + PDF) ===
+    else if (src === "svg") {
+      if (!isMediaModuleAvailable) {
+        throw new Error("Native SVG rendering requires the ConvertX Android APK.");
+      }
+      const q = Number(options.quality) || (preset === "high_quality" ? 95 : preset === "small_size" ? 70 : 90);
+      const maxDim = Math.max(Number(options.width) || 0, Number(options.height) || 0) || 1024;
+      if (tgt === "pdf") {
+        onProgress?.(30, "Rendering SVG vector to PNG...");
+        const tmpPng = uniqueOutputUri(`${stem}_svg_tmp.png`);
+        const rendered = await renderSvgNative(inputUri, tmpPng, "png", 100, maxDim);
+        try {
+          res = await imagesToPdfLocally([{ uri: rendered.uri, name: `${stem}.png` }], `${stem}.pdf`, onProgress);
+        } finally {
+          await FileSystem.deleteAsync(rendered.uri, { idempotent: true });
+        }
+      } else {
+        onProgress?.(35, `Rendering SVG to ${tgt.toUpperCase()}...`);
+        const outName = `${stem}.${tgt}`;
+        const outUri = uniqueOutputUri(outName);
+        const r = await renderSvgNative(inputUri, outUri, tgt, q, maxDim);
+        res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: tgt };
       }
     }
     // === PDF -> PNG / JPG / TXT / DOCX (Native PdfRenderer + PDFBox-Android + docx) ===
@@ -333,11 +390,13 @@ export async function runLocalToolJob(
           ? "zip"
           : toolId === "archive_extract"
             ? "txt"
-            : toolId === "video_compress"
-              ? "mp4"
-              : toolId === "image_compress"
-                ? "jpg"
-                : "pdf";
+            : toolId === "remove_bg"
+              ? "png"
+              : toolId === "video_compress"
+                ? "mp4"
+                : toolId === "image_compress"
+                  ? "jpg"
+                  : "pdf";
 
   const job: ConversionJob = {
     id: jobId,
@@ -356,12 +415,19 @@ export async function runLocalToolJob(
   const unsubPdf = subscribePdfProgress((e) => onProgress?.(e.progress, e.message || "Processing PDF..."));
   const unsubMedia = subscribeMediaProgress((e) => onProgress?.(e.progress, e.message || "Encoding video..."));
   const unsubArc = subscribeArchiveProgress((e) => onProgress?.(e.progress, e.message || "Processing archive..."));
+  const unsubAi = subscribeAiProgress((e) => onProgress?.(e.progress, e.message || "Running AI cutout..."));
 
   try {
     let res: LocalConvertResult;
     const primaryStem = stemOf(files[0]?.name || "document");
 
-    if (toolId === "pdf_merge") {
+    if (toolId === "remove_bg") {
+      if (!isAiModuleAvailable) throw new Error("AI background removal requires the ConvertX Android APK.");
+      if (!files[0]) throw new Error("Please select an image file.");
+      const outName = `${primaryStem}_nobg.png`;
+      const r = await removeBackgroundNative(files[0].uri, uniqueOutputUri(outName));
+      res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: "png" };
+    } else if (toolId === "pdf_merge") {
       if (!isPdfModuleAvailable) throw new Error("PDF merge requires the Android APK.");
       const outName = "merged_document.pdf";
       const r = await mergePdfsNative(files.map((f) => f.uri), uniqueOutputUri(outName));
@@ -436,7 +502,7 @@ export async function runLocalToolJob(
       const srcFmt = lower.endsWith(".tar.gz") || lower.endsWith(".tgz")
         ? "tar.gz"
         : normalizeFormat(files[0].name.split(".").pop() || "zip");
-      if (isArchiveModuleAvailable && ["zip", "7z", "tar", "tar.gz"].includes(srcFmt)) {
+      if (isArchiveModuleAvailable && ["zip", "7z", "tar", "tar.gz", "rar"].includes(srcFmt)) {
         const outName = `${primaryStem}_contents.txt`;
         const r = await extractArchiveNative(files[0].uri, uniqueOutputUri(outName), srcFmt, files[0].name);
         res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: "txt" };
@@ -485,5 +551,6 @@ export async function runLocalToolJob(
     unsubPdf();
     unsubMedia();
     unsubArc();
+    unsubAi();
   }
 }

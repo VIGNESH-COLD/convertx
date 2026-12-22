@@ -62,6 +62,7 @@ export default function ConfigureScreen() {
   const [aspectRatio, setAspectRatio] = useState("original");
   const [fps, setFps] = useState("");
   const [audioBitrate, setAudioBitrate] = useState("192k");
+  const [gifDuration, setGifDuration] = useState("10");
 
   const [estimate, setEstimate] = useState<EstimateResponse | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -91,6 +92,9 @@ export default function ConfigureScreen() {
       opts.aspect_ratio = aspectRatio;
       if (fps) opts.fps = Number(fps);
       if (audioBitrate) opts.audio_bitrate = audioBitrate;
+      if (targetFormat === "gif") {
+        opts.max_duration_sec = Number(gifDuration) || 10;
+      }
     }
     return opts;
   };
@@ -426,6 +430,30 @@ export default function ConfigureScreen() {
                   <TextInput value={audioBitrate} onChangeText={setAudioBitrate} placeholder="128k" placeholderTextColor={colors.muted} style={{ backgroundColor: colors.elevated, borderRadius: 10, padding: 10, color: colors.text }} />
                 </View>
               </View>
+              {targetFormat === "gif" ? (
+                <View style={{ gap: 6 }}>
+                  <Text style={{ color: colors.muted, fontSize: 12 }}>Max GIF Duration (keeps file &amp; RAM lean)</Text>
+                  <View style={{ flexDirection: "row", gap: 8 }}>
+                    {["5", "10", "15"].map((sec) => (
+                      <TouchableOpacity
+                        key={sec}
+                        onPress={() => setGifDuration(sec)}
+                        style={{
+                          flex: 1,
+                          paddingVertical: 8,
+                          borderRadius: 10,
+                          alignItems: "center",
+                          backgroundColor: gifDuration === sec ? colors.primary : colors.elevated,
+                        }}
+                      >
+                        <Text style={{ color: gifDuration === sec ? "#FFF" : colors.text, fontWeight: "700", fontSize: 12 }}>
+                          {sec}s
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+              ) : null}
             </View>
           ) : null}
         </View>

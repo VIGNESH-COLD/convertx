@@ -1,0 +1,6 @@
+{
+  "name": "convertx-ai",
+  "version": "1.0.0",
+  "main": "index.ts",
+  "description": "Optional on-demand ONNX Runtime background removal for ConvertX"
+}

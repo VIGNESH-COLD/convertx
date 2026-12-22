@@ -98,6 +98,13 @@ function detectFromHeaderBytes(bytes: Uint8Array, claimedExt: string): { format:
   if (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) {
     return { format: "pdf", method: "signature" };
   }
+  // RAR (52 61 72 21 1A 07)
+  if (
+    bytes.length >= 6 &&
+    bytes[0] === 0x52 && bytes[1] === 0x61 && bytes[2] === 0x72 && bytes[3] === 0x21 && bytes[4] === 0x1a && bytes[5] === 0x07
+  ) {
+    return { format: "rar", method: "signature" };
+  }
   // 7Z (37 7A BC AF 27 1C)
   if (
     bytes.length >= 6 &&
@@ -196,6 +203,8 @@ export async function validateAndRegisterLocalFile(file: PickedLocalFile): Promi
     else if (file.mimeType.includes("webp")) detectedFormat = "webp";
     else if (file.mimeType.includes("json")) detectedFormat = "json";
     else if (file.mimeType.includes("csv")) detectedFormat = "csv";
+    else if (file.mimeType.includes("svg")) detectedFormat = "svg";
+    else if (file.mimeType.includes("rar")) detectedFormat = "rar";
     detectionMethod = "mime";
   }
 

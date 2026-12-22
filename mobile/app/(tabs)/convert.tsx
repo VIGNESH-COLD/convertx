@@ -201,7 +201,7 @@ export default function ConvertScreen() {
                 Tap to select files
               </Text>
               <Text style={{ fontSize: 12, color: colors.muted, textAlign: "center", lineHeight: 18 }}>
-                Offline ready: PDF, DOCX, EPUB, ZIP/7Z/TAR.GZ, MP4/MOV/MKV, MP3/WAV, Images, XLSX, CSV, JSON, XML, MD &amp; HTML
+                Offline ready: PDF, DOCX, EPUB, ZIP/7Z/TAR.GZ/RAR4, MP4/MOV/MKV/GIF, MP3/WAV/FLAC, SVG &amp; Images, XLSX, CSV, JSON, XML, MD &amp; HTML
               </Text>
             </>
           )}
