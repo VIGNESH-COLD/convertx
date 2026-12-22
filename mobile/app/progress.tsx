@@ -1,21 +1,18 @@
 import { Feather } from "@expo/vector-icons";
-import { useHeaderHeight } from "@react-navigation/elements";
 import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 
 import { FormatBadge, ProgressRing } from "@/components/Brand";
-import { GlassBackdrop } from "@/components/GlassBackdrop";
-import { GlassButton, GlassCard } from "@/components/GlassUI";
+import { AppButton, Card } from "@/components/UI";
 import { useConversion } from "@/context/ConversionContext";
 import { cancelJob, getJobStatus } from "@/services/api";
 import { subscribeJobProgress } from "@/services/ws";
-import { GLASS } from "@/theme/glass";
+import { COLORS, FONT, SPACE } from "@/theme/design";
 import { formatEta } from "@/utils/format";
 
 export default function ProgressScreen() {
   const router = useRouter();
-  const headerHeight = useHeaderHeight();
   const { activeJob, setActiveJob, refreshHistory } = useConversion();
 
   const [progress, setProgress] = useState(activeJob?.progress ?? 0);
@@ -77,83 +74,72 @@ export default function ProgressScreen() {
   if (!activeJob) return null;
 
   return (
-    <GlassBackdrop>
-      <View
-        style={{
-          flex: 1,
-          paddingHorizontal: 24,
-          paddingTop: headerHeight + 16,
-          paddingBottom: 32,
-          justifyContent: "center",
-          alignItems: "center",
-          gap: 24,
-        }}
-      >
-        <ProgressRing
-          progress={status === "failed" ? 0 : progress}
-          label={status === "failed" ? "Failed" : formatEta(eta) || status}
-        />
+    <View
+      style={{
+        flex: 1,
+        backgroundColor: COLORS.bg,
+        paddingHorizontal: SPACE.screenX,
+        paddingBottom: 32,
+        justifyContent: "center",
+        alignItems: "center",
+        gap: 20,
+      }}
+    >
+      <ProgressRing
+        progress={status === "failed" ? 0 : progress}
+        label={status === "failed" ? "Failed" : formatEta(eta) || status}
+      />
 
-        {/* Floating Glass Conversion Details Panel */}
-        <GlassCard tier="hero" blur blurIntensity={26} radius={GLASS.radiusXl} padding={20} style={{ width: "100%" }}>
-          <View style={{ alignItems: "center", gap: 12 }}>
-            <Text style={{ fontSize: 18, fontWeight: "800", color: GLASS.text, textAlign: "center" }} numberOfLines={2}>
-              {activeJob.source_filename}
+      <Card padding={18} style={{ width: "100%", alignItems: "center", gap: 12 }}>
+        <Text
+          style={{ fontFamily: FONT.bold, fontSize: 16, color: COLORS.text, textAlign: "center" }}
+          numberOfLines={2}
+        >
+          {activeJob.source_filename}
+        </Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <FormatBadge format={activeJob.source_format} size="md" />
+          <Feather name="arrow-right" size={14} color={COLORS.primary} />
+          <FormatBadge format={activeJob.target_format} size="md" />
+        </View>
+        <Card
+          variant={status === "failed" ? "danger" : "soft"}
+          padding={12}
+          style={{ width: "100%", alignItems: "center", gap: 3 }}
+        >
+          <Text
+            style={{
+              fontFamily: FONT.semibold,
+              color: status === "failed" ? COLORS.danger : COLORS.primary,
+              fontSize: 13,
+              textAlign: "center",
+            }}
+          >
+            {errorMsg || message}
+          </Text>
+          {status === "processing" ? (
+            <Text style={{ fontFamily: FONT.regular, color: COLORS.muted, fontSize: 12 }}>
+              Live conversion progress
             </Text>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-              <FormatBadge format={activeJob.source_format} size="md" />
-              <Feather name="arrow-right" size={16} color={GLASS.emerald} />
-              <FormatBadge format={activeJob.target_format} category="image" size="md" />
-            </View>
-            <View
-              style={{
-                width: "100%",
-                backgroundColor: status === "failed" ? GLASS.dangerMist : GLASS.emeraldMist,
-                borderRadius: GLASS.radiusMd,
-                borderWidth: 1,
-                borderColor: status === "failed" ? GLASS.dangerBorder : GLASS.emeraldBorder,
-                padding: 13,
-                alignItems: "center",
-                gap: 4,
-              }}
-            >
-              <Text
-                style={{
-                  color: status === "failed" ? GLASS.danger : GLASS.emeraldDeep,
-                  fontSize: 13,
-                  fontWeight: "700",
-                  textAlign: "center",
-                }}
-              >
-                {errorMsg || message}
-              </Text>
-              {status === "processing" ? (
-                <Text style={{ color: GLASS.textSecondary, fontSize: 11 }}>
-                  Live conversion telemetry active
-                </Text>
-              ) : null}
-            </View>
-          </View>
-        </GlassCard>
+          ) : null}
+        </Card>
+      </Card>
 
-        {status === "failed" || status === "cancelled" ? (
-          <GlassButton
-            label="Try Another File"
-            icon="refresh-cw"
-            variant="primary"
-            onPress={() => router.replace("/(tabs)/convert")}
-            style={{ width: "100%" }}
-          />
-        ) : (
-          <GlassButton
-            label="Cancel Conversion"
-            icon="x-circle"
-            variant="danger"
-            onPress={handleCancel}
-            style={{ width: "100%" }}
-          />
-        )}
-      </View>
-    </GlassBackdrop>
+      {status === "failed" || status === "cancelled" ? (
+        <AppButton
+          label="Try another file"
+          variant="primary"
+          onPress={() => router.replace("/(tabs)/convert")}
+          style={{ width: "100%" }}
+        />
+      ) : (
+        <AppButton
+          label="Cancel conversion"
+          variant="danger"
+          onPress={handleCancel}
+          style={{ width: "100%" }}
+        />
+      )}
+    </View>
   );
 }

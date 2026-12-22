@@ -1,27 +1,33 @@
 import "../global.css";
 
+import { PlusJakartaSans_400Regular } from "@expo-google-fonts/plus-jakarta-sans/400Regular";
+import { PlusJakartaSans_600SemiBold } from "@expo-google-fonts/plus-jakarta-sans/600SemiBold";
+import { PlusJakartaSans_700Bold } from "@expo-google-fonts/plus-jakarta-sans/700Bold";
+import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
+import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import React from "react";
+import React, { useEffect } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { AuthProvider } from "@/context/AuthContext";
 import { ConversionProvider } from "@/context/ConversionContext";
 import { ThemeProvider } from "@/context/ThemeContext";
-import { GLASS } from "@/theme/glass";
+import { COLORS, FONT } from "@/theme/design";
+
+SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function RootNavigator() {
   return (
     <>
-      <StatusBar style="dark" backgroundColor="transparent" translucent />
+      <StatusBar style="dark" backgroundColor={COLORS.bg} />
       <Stack
         screenOptions={{
-          headerStyle: { backgroundColor: GLASS.ivory },
-          headerTintColor: GLASS.text,
-          headerTitleStyle: { fontWeight: "700", fontSize: 17, color: GLASS.text },
+          headerStyle: { backgroundColor: COLORS.bg },
+          headerTintColor: COLORS.text,
+          headerTitleStyle: { fontFamily: FONT.bold, fontSize: 16, color: COLORS.text },
           headerShadowVisible: false,
-          headerTransparent: true,
-          contentStyle: { backgroundColor: GLASS.ivory },
+          contentStyle: { backgroundColor: COLORS.bg },
           animation: "fade_from_bottom",
         }}
       >
@@ -53,6 +59,22 @@ function RootNavigator() {
 }
 
 export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts({
+    PlusJakartaSans_400Regular,
+    PlusJakartaSans_600SemiBold,
+    PlusJakartaSans_700Bold,
+  });
+
+  useEffect(() => {
+    if (fontsLoaded || fontError) {
+      SplashScreen.hideAsync().catch(() => {});
+    }
+  }, [fontsLoaded, fontError]);
+
+  if (!fontsLoaded && !fontError) {
+    return null;
+  }
+
   return (
     <SafeAreaProvider>
       <ThemeProvider>

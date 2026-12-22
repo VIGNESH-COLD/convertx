@@ -4,9 +4,9 @@ import React, { useEffect, useState } from "react";
 import { ActivityIndicator, Image, Platform, ScrollView, Text, View } from "react-native";
 import { SvgXml } from "react-native-svg";
 
-import { GlassCard } from "@/components/GlassUI";
+import { Card } from "@/components/UI";
 import { resolveAbsoluteUrl } from "@/services/api";
-import { GLASS } from "@/theme/glass";
+import { COLORS, FONT, RADIUS } from "@/theme/design";
 import { isPreviewableImage, isPreviewableText } from "@/utils/format";
 
 export function FilePreviewer({
@@ -77,65 +77,65 @@ export function FilePreviewer({
 
   if (fmt === "svg" && (svgXml || loading)) {
     return (
-      <GlassCard tier="elevated" radius={GLASS.radiusMd} padding={16}>
+      <Card padding={16}>
         <View style={{ height: height - 32, alignItems: "center", justifyContent: "center" }}>
           {loading || !svgXml ? (
-            <ActivityIndicator color={GLASS.emerald} />
+            <ActivityIndicator color={COLORS.primary} />
           ) : (
             <SvgXml xml={svgXml} width="85%" height="85%" />
           )}
         </View>
-      </GlassCard>
+      </Card>
     );
   }
 
   if (isPreviewableImage(fmt) && url) {
     return (
-      <GlassCard tier="elevated" radius={GLASS.radiusMd}>
-        <View style={{ height, overflow: "hidden", borderRadius: GLASS.radiusMd }}>
+      <Card padding={0} paddingVertical={0} style={{ overflow: "hidden" }}>
+        <View style={{ height, overflow: "hidden", borderRadius: RADIUS.card }}>
           <Image source={{ uri: url }} style={{ width: "100%", height: "100%" }} resizeMode="contain" />
         </View>
-      </GlassCard>
+      </Card>
     );
   }
 
   if (isPreviewableText(fmt) && (loading || textSnippet !== null)) {
     return (
-      <GlassCard tier="elevated" radius={GLASS.radiusMd} padding={14}>
+      <Card padding={14}>
         <View style={{ maxHeight: height }}>
           {loading ? (
-            <ActivityIndicator color={GLASS.emerald} />
+            <ActivityIndicator color={COLORS.primary} />
           ) : (
             <ScrollView nestedScrollEnabled>
-              <Text style={{ fontFamily: "monospace", fontSize: 12, color: GLASS.text, lineHeight: 18 }}>
+              <Text style={{ fontFamily: "monospace", fontSize: 12, color: COLORS.text, lineHeight: 18 }}>
                 {textSnippet || "(Empty file)"}
               </Text>
             </ScrollView>
           )}
         </View>
-      </GlassCard>
+      </Card>
     );
   }
 
   return (
-    <GlassCard tier="subtle" radius={GLASS.radiusMd} padding={20}>
+    <Card padding={20}>
       <View style={{ height: 84, alignItems: "center", justifyContent: "center", gap: 8 }}>
         <View
           style={{
             width: 44,
             height: 44,
-            borderRadius: 14,
-            backgroundColor: GLASS.emeraldMist,
+            borderRadius: RADIUS.button,
+            backgroundColor: COLORS.soft,
             alignItems: "center",
             justifyContent: "center",
           }}
         >
-          <Feather name="file" size={22} color={GLASS.emerald} />
+          <Feather name="file" size={20} color={COLORS.primary} />
         </View>
-        <Text style={{ color: GLASS.textSecondary, fontSize: 12, textAlign: "center", fontWeight: "600" }}>
+        <Text style={{ fontFamily: FONT.regular, color: COLORS.muted, fontSize: 12, textAlign: "center" }}>
           Tap Share or Save to view this {fmt.toUpperCase()} file
         </Text>
       </View>
-    </GlassCard>
+    </Card>
   );
 }

@@ -16,12 +16,11 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { FormatBadge } from "@/components/Brand";
 import { FilePreviewer } from "@/components/FilePreviewer";
-import { GlassBackdrop } from "@/components/GlassBackdrop";
-import { GlassButton, GlassCard, GlassChip } from "@/components/GlassUI";
+import { AppButton, Card, Chip } from "@/components/UI";
 import { useConversion } from "@/context/ConversionContext";
 import { validateAndRegisterLocalFile } from "@/core/fileValidation";
 import { deleteUploadedFile, uploadFile } from "@/services/api";
-import { GLASS } from "@/theme/glass";
+import { COLORS, FONT, RADIUS, SPACE } from "@/theme/design";
 import { PickedLocalFile } from "@/types/api";
 import { formatBytes } from "@/utils/format";
 
@@ -133,210 +132,191 @@ export default function ConvertScreen() {
   }, [selectedFiles, typeFilter]);
 
   return (
-    <GlassBackdrop>
-      <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
-        <ScrollView
-          contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 112, gap: 18 }}
-          showsVerticalScrollIndicator={false}
-        >
-          {/* Header */}
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-            <TouchableOpacity
-              onPress={() => router.back()}
-              style={{
-                width: 40,
-                height: 40,
-                borderRadius: 14,
-                backgroundColor: GLASS.surfaceCard,
-                borderWidth: 1,
-                borderColor: GLASS.borderStrong,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <Feather name="arrow-left" size={18} color={GLASS.text} />
-            </TouchableOpacity>
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 23, fontWeight: "800", color: GLASS.text, letterSpacing: -0.4 }}>
-                Select Files
-              </Text>
-              <Text style={{ fontSize: 12, color: GLASS.textSecondary }}>
-                {engineMode === "local"
-                  ? "Private on-device detection via file signatures"
-                  : "Upload files to your connected backend"}
-              </Text>
-            </View>
-          </View>
-
-          {presetFilterSource && presetFilterTarget ? (
-            <GlassCard tier="emerald" radius={GLASS.radiusMd} padding={12}>
-              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-                <Text style={{ color: GLASS.emeraldDeep, fontWeight: "700", fontSize: 13 }}>
-                  Shortcut: {presetFilterSource.toUpperCase()} → {presetFilterTarget.toUpperCase()}
-                </Text>
-                <TouchableOpacity onPress={() => setPresetShortcut(null, null)}>
-                  <Feather name="x" size={16} color={GLASS.emeraldDeep} />
-                </TouchableOpacity>
-              </View>
-            </GlassCard>
-          ) : null}
-
-          {/* Large Glass Upload Panel */}
-          <TouchableOpacity activeOpacity={0.88} disabled={uploading} onPress={handlePickDocuments}>
-            <GlassCard tier="hero" blur blurIntensity={28} radius={GLASS.radiusXl} padding={28}>
-              <View style={{ alignItems: "center", gap: 12 }}>
-                {uploading ? (
-                  <>
-                    <ActivityIndicator size="large" color={GLASS.emerald} />
-                    <Text style={{ color: GLASS.text, fontWeight: "700", textAlign: "center" }}>
-                      {uploadStatus}
-                    </Text>
-                  </>
-                ) : (
-                  <>
-                    <View
-                      style={{
-                        width: 66,
-                        height: 66,
-                        borderRadius: 22,
-                        backgroundColor: GLASS.emeraldMist,
-                        borderWidth: 1.5,
-                        borderColor: GLASS.emeraldBorder,
-                        alignItems: "center",
-                        justifyContent: "center",
-                      }}
-                    >
-                      <Feather name="upload-cloud" size={30} color={GLASS.emerald} />
-                    </View>
-                    <Text style={{ fontSize: 18, fontWeight: "800", color: GLASS.text }}>
-                      Tap to choose files
-                    </Text>
-                    <Text style={{ fontSize: 12, color: GLASS.textSecondary, textAlign: "center", lineHeight: 18 }}>
-                      PDF, DOCX, EPUB, ZIP/7Z/TAR.GZ/RAR4, MP4/MOV/MKV/GIF, MP3/WAV/FLAC, SVG, Images &amp; Data
-                    </Text>
-                  </>
-                )}
-              </View>
-            </GlassCard>
+    <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.bg }} edges={["top"]}>
+      <ScrollView
+        contentContainerStyle={{
+          paddingHorizontal: SPACE.screenX,
+          paddingTop: 12,
+          paddingBottom: 28,
+          gap: SPACE.gap,
+        }}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Header */}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44 }}>
+          <TouchableOpacity
+            onPress={() => router.back()}
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: RADIUS.button,
+              backgroundColor: COLORS.surface,
+              borderWidth: 1,
+              borderColor: COLORS.border,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Feather name="arrow-left" size={18} color={COLORS.text} />
           </TouchableOpacity>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontFamily: FONT.bold, fontSize: 22, color: COLORS.text }}>
+              Select files
+            </Text>
+            <Text style={{ fontFamily: FONT.regular, fontSize: 12, color: COLORS.muted }}>
+              {engineMode === "local"
+                ? "On-device signature detection"
+                : "Upload to connected backend"}
+            </Text>
+          </View>
+        </View>
 
-          {/* Source Actions */}
-          <View style={{ flexDirection: "row", gap: 10 }}>
-            <GlassButton
-              label="Browse Storage"
-              icon="folder"
-              variant="secondary"
-              compact
-              disabled={uploading}
-              style={{ flex: 1 }}
-              onPress={handlePickDocuments}
-            />
-            <GlassButton
-              label="Photos & Video"
-              icon="image"
-              variant="peach"
-              compact
-              disabled={uploading}
-              style={{ flex: 1 }}
-              onPress={handlePickMedia}
+        {presetFilterSource && presetFilterTarget ? (
+          <Card variant="soft" padding={12}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+              <Text style={{ fontFamily: FONT.semibold, color: COLORS.primary, fontSize: 13 }}>
+                Shortcut: {presetFilterSource.toUpperCase()} → {presetFilterTarget.toUpperCase()}
+              </Text>
+              <TouchableOpacity onPress={() => setPresetShortcut(null, null)} hitSlop={8}>
+                <Feather name="x" size={16} color={COLORS.primary} />
+              </TouchableOpacity>
+            </View>
+          </Card>
+        ) : null}
+
+        {/* Upload Hero Panel */}
+        <TouchableOpacity activeOpacity={0.9} disabled={uploading} onPress={handlePickDocuments}>
+          <Card variant="hero" padding={22}>
+            <View style={{ alignItems: "center", gap: 10 }}>
+              {uploading ? (
+                <>
+                  <ActivityIndicator size="large" color={COLORS.white} />
+                  <Text style={{ fontFamily: FONT.semibold, color: COLORS.white, textAlign: "center", fontSize: 13 }}>
+                    {uploadStatus}
+                  </Text>
+                </>
+              ) : (
+                <>
+                  <Feather name="upload-cloud" size={28} color={COLORS.white} />
+                  <Text style={{ fontFamily: FONT.bold, fontSize: 17, color: COLORS.white }}>
+                    Tap to choose files
+                  </Text>
+                  <Text style={{ fontFamily: FONT.regular, fontSize: 12, color: COLORS.soft, textAlign: "center", lineHeight: 17 }}>
+                    PDF, DOCX, EPUB, ZIP, 7Z, RAR4, MP4, GIF, MP3, WAV, FLAC, SVG, images and data
+                  </Text>
+                </>
+              )}
+            </View>
+          </Card>
+        </TouchableOpacity>
+
+        {/* Source Buttons */}
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <AppButton
+            label="Browse storage"
+            icon="folder"
+            variant="soft"
+            compact
+            disabled={uploading}
+            style={{ flex: 1 }}
+            onPress={handlePickDocuments}
+          />
+          <AppButton
+            label="Photos and video"
+            icon="image"
+            variant="soft"
+            compact
+            disabled={uploading}
+            style={{ flex: 1 }}
+            onPress={handlePickMedia}
+          />
+        </View>
+
+        {error ? (
+          <Card variant="danger" padding={12}>
+            <Text style={{ fontFamily: FONT.semibold, color: COLORS.danger, fontSize: 13 }}>{error}</Text>
+          </Card>
+        ) : null}
+
+        {/* Type Filter Chips */}
+        {selectedFiles.length > 0 ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+            {TYPE_FILTERS.map((f) => (
+              <Chip
+                key={f}
+                label={f === "all" ? `All (${selectedFiles.length})` : f.charAt(0).toUpperCase() + f.slice(1)}
+                active={typeFilter === f}
+                onPress={() => setTypeFilter(f)}
+              />
+            ))}
+          </ScrollView>
+        ) : null}
+
+        {/* Selected Files */}
+        {selectedFiles.length > 0 ? (
+          <View style={{ gap: 10 }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+              <Text style={{ fontFamily: FONT.bold, fontSize: 15, color: COLORS.text }}>
+                Selected ({displayedFiles.length})
+              </Text>
+              <TouchableOpacity onPress={clearSelectedFiles} style={{ minHeight: 44, justifyContent: "center" }}>
+                <Text style={{ fontFamily: FONT.semibold, color: COLORS.danger, fontSize: 13 }}>Clear all</Text>
+              </TouchableOpacity>
+            </View>
+
+            {displayedFiles.map((file) => (
+              <Card key={file.id} padding={14}>
+                <View style={{ gap: 10 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                    <View style={{ flex: 1, gap: 4 }}>
+                      <Text style={{ fontFamily: FONT.semibold, color: COLORS.text, fontSize: 13 }} numberOfLines={1}>
+                        {file.original_filename}
+                      </Text>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                        <FormatBadge format={file.detected_format} size="sm" />
+                        <Text style={{ fontFamily: FONT.regular, fontSize: 12, color: COLORS.muted }}>
+                          {formatBytes(file.size_bytes)} · {file.detection_method}
+                        </Text>
+                      </View>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => handleRemove(file.id)}
+                      style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8 }}
+                    >
+                      <Text style={{ fontFamily: FONT.semibold, fontSize: 13, color: COLORS.danger }}>Remove</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {file.warning ? (
+                    <Text style={{ fontFamily: FONT.regular, color: COLORS.warning, fontSize: 12 }}>
+                      ⚠ {file.warning}
+                    </Text>
+                  ) : null}
+
+                  {selectedFiles.length === 1 ? (
+                    <FilePreviewer
+                      localUri={file.localUri}
+                      previewPath={file.preview_url}
+                      format={file.detected_format}
+                      height={150}
+                    />
+                  ) : null}
+                </View>
+              </Card>
+            ))}
+
+            <AppButton
+              label={
+                selectedFiles.length > 1
+                  ? `Configure batch (${selectedFiles.length} files)`
+                  : "Choose output format"
+              }
+              variant="primary"
+              onPress={() => router.push("/configure")}
             />
           </View>
-
-          {error ? (
-            <GlassCard tier="subtle" radius={GLASS.radiusMd} padding={12} style={{ borderColor: GLASS.dangerBorder }}>
-              <Text style={{ color: GLASS.danger, fontSize: 13, fontWeight: "600" }}>{error}</Text>
-            </GlassCard>
-          ) : null}
-
-          {/* Type Filter Chips */}
-          {selectedFiles.length > 0 ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-              {TYPE_FILTERS.map((f) => (
-                <GlassChip
-                  key={f}
-                  label={f === "all" ? `All (${selectedFiles.length})` : f.charAt(0).toUpperCase() + f.slice(1)}
-                  active={typeFilter === f}
-                  onPress={() => setTypeFilter(f)}
-                />
-              ))}
-            </ScrollView>
-          ) : null}
-
-          {/* Selected Files (Emerald Glass Highlight) */}
-          {selectedFiles.length > 0 ? (
-            <View style={{ gap: 12 }}>
-              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                <Text style={{ fontSize: 16, fontWeight: "800", color: GLASS.text }}>
-                  Selected ({displayedFiles.length})
-                </Text>
-                <TouchableOpacity onPress={clearSelectedFiles}>
-                  <Text style={{ color: GLASS.danger, fontSize: 13, fontWeight: "700" }}>Clear All</Text>
-                </TouchableOpacity>
-              </View>
-
-              {displayedFiles.map((file) => (
-                <GlassCard key={file.id} tier="emerald" radius={GLASS.radiusLg} padding={14}>
-                  <View style={{ gap: 10 }}>
-                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                      <View style={{ flex: 1, gap: 5 }}>
-                        <Text style={{ color: GLASS.text, fontWeight: "800", fontSize: 14 }} numberOfLines={1}>
-                          {file.original_filename}
-                        </Text>
-                        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                          <FormatBadge format={file.detected_format} category={file.category} size="sm" />
-                          <Text style={{ fontSize: 12, color: GLASS.textSecondary }}>
-                            {formatBytes(file.size_bytes)}
-                          </Text>
-                          <Text style={{ fontSize: 10, color: GLASS.emeraldDeep, fontWeight: "700", textTransform: "uppercase" }}>
-                            {file.detection_method}
-                          </Text>
-                        </View>
-                      </View>
-                      <TouchableOpacity
-                        onPress={() => handleRemove(file.id)}
-                        style={{
-                          width: 34,
-                          height: 34,
-                          borderRadius: 11,
-                          backgroundColor: GLASS.dangerMist,
-                          alignItems: "center",
-                          justifyContent: "center",
-                        }}
-                      >
-                        <Feather name="trash-2" size={15} color={GLASS.danger} />
-                      </TouchableOpacity>
-                    </View>
-
-                    {file.warning ? (
-                      <Text style={{ color: GLASS.warning, fontSize: 11, fontWeight: "600" }}>⚠ {file.warning}</Text>
-                    ) : null}
-
-                    {selectedFiles.length === 1 ? (
-                      <FilePreviewer
-                        localUri={file.localUri}
-                        previewPath={file.preview_url}
-                        format={file.detected_format}
-                        height={150}
-                      />
-                    ) : null}
-                  </View>
-                </GlassCard>
-              ))}
-
-              <GlassButton
-                label={
-                  selectedFiles.length > 1
-                    ? `Configure Batch (${selectedFiles.length} Files)`
-                    : "Choose Output Format"
-                }
-                icon="arrow-right"
-                variant="primary"
-                onPress={() => router.push("/configure")}
-              />
-            </View>
-          ) : null}
-        </ScrollView>
-      </SafeAreaView>
-    </GlassBackdrop>
+        ) : null}
+      </ScrollView>
+    </SafeAreaView>
   );
 }

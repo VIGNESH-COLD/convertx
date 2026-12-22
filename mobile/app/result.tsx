@@ -1,5 +1,4 @@
 import { Feather } from "@expo/vector-icons";
-import { useHeaderHeight } from "@react-navigation/elements";
 import * as FileSystem from "expo-file-system";
 import * as Haptics from "expo-haptics";
 import * as Sharing from "expo-sharing";
@@ -13,42 +12,31 @@ import {
   Text,
   View,
 } from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 
 import { FormatBadge } from "@/components/Brand";
 import { FilePreviewer } from "@/components/FilePreviewer";
-import { GlassBackdrop } from "@/components/GlassBackdrop";
-import { GlassButton, GlassCard } from "@/components/GlassUI";
+import { AppButton, Card } from "@/components/UI";
 import { useConversion } from "@/context/ConversionContext";
 import { resolveAbsoluteUrl } from "@/services/api";
-import { GLASS, GLASS_SHADOW } from "@/theme/glass";
+import { COLORS, FONT, SPACE } from "@/theme/design";
 import { formatBytes } from "@/utils/format";
 
 export default function ResultScreen() {
   const router = useRouter();
-  const headerHeight = useHeaderHeight();
   const { activeJob, clearSelectedFiles, deleteJob } = useConversion();
   const [busyAction, setBusyAction] = useState<string | null>(null);
 
-  const badgeScale = useSharedValue(0.6);
   useEffect(() => {
-    badgeScale.value = withSpring(1, { damping: 12, stiffness: 180 });
     if (Platform.OS !== "web" && activeJob) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     }
   }, [activeJob?.id]);
 
-  const badgeStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: badgeScale.value }],
-  }));
-
   if (!activeJob) {
     return (
-      <GlassBackdrop>
-        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24 }}>
-          <GlassButton label="Back Home" icon="home" onPress={() => router.replace("/(tabs)")} />
-        </View>
-      </GlassBackdrop>
+      <View style={{ flex: 1, backgroundColor: COLORS.bg, alignItems: "center", justifyContent: "center", padding: 24 }}>
+        <AppButton label="Back home" onPress={() => router.replace("/(tabs)")} />
+      </View>
     );
   }
 
@@ -129,72 +117,59 @@ export default function ResultScreen() {
   };
 
   return (
-    <GlassBackdrop>
+    <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: headerHeight + 12, paddingBottom: 42, gap: 18 }}
+        contentContainerStyle={{
+          paddingHorizontal: SPACE.screenX,
+          paddingTop: 12,
+          paddingBottom: 36,
+          gap: SPACE.gap,
+        }}
         showsVerticalScrollIndicator={false}
       >
-        {/* Success Hero Glass Panel */}
-        <GlassCard tier="hero" blur blurIntensity={30} radius={GLASS.radiusXl} padding={24}>
-          <View style={{ alignItems: "center", gap: 12 }}>
-            <Animated.View style={badgeStyle}>
-              <View
-                style={[
-                  GLASS_SHADOW.emerald,
-                  {
-                    width: 76,
-                    height: 76,
-                    borderRadius: 38,
-                    backgroundColor: "rgba(22, 134, 91, 0.16)",
-                    borderWidth: 1.5,
-                    borderColor: GLASS.emeraldBorder,
-                    alignItems: "center",
-                    justifyContent: "center",
-                  },
-                ]}
-              >
-                <Feather name="check-circle" size={40} color={GLASS.emerald} />
-              </View>
-            </Animated.View>
-            <Text style={{ fontSize: 23, fontWeight: "800", color: GLASS.text, letterSpacing: -0.4 }}>
-              Conversion Complete
+        <Card padding={20}>
+          <View style={{ alignItems: "center", gap: 10 }}>
+            <View
+              style={{
+                width: 60,
+                height: 60,
+                borderRadius: 30,
+                backgroundColor: COLORS.soft,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Feather name="check-circle" size={32} color={COLORS.primary} />
+            </View>
+            <Text style={{ fontFamily: FONT.bold, fontSize: 22, color: COLORS.text }}>
+              Conversion complete
             </Text>
-            <Text style={{ fontSize: 13, color: GLASS.textSecondary, textAlign: "center" }} numberOfLines={2}>
+            <Text
+              style={{ fontFamily: FONT.regular, fontSize: 12, color: COLORS.muted, textAlign: "center" }}
+              numberOfLines={2}
+            >
               {activeJob.output_filename || activeJob.source_filename}
             </Text>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 9, marginTop: 2 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 2 }}>
               <FormatBadge format={activeJob.source_format} size="sm" />
-              <Feather name="arrow-right" size={14} color={GLASS.emerald} />
-              <FormatBadge format={activeJob.target_format} category="image" size="sm" />
-              <View
-                style={{
-                  backgroundColor: GLASS.peachMist,
-                  borderColor: GLASS.peachBorder,
-                  borderWidth: 1,
-                  paddingHorizontal: 9,
-                  paddingVertical: 3,
-                  borderRadius: 8,
-                }}
-              >
-                <Text style={{ fontSize: 11, fontWeight: "800", color: GLASS.orangeDeep }}>
-                  {formatBytes(activeJob.output_size_bytes)}
-                </Text>
-              </View>
+              <Feather name="arrow-right" size={13} color={COLORS.primary} />
+              <FormatBadge format={activeJob.target_format} size="sm" />
+              <Text style={{ fontFamily: FONT.regular, fontSize: 12, color: COLORS.muted }}>
+                {formatBytes(activeJob.output_size_bytes)}
+              </Text>
             </View>
           </View>
-        </GlassCard>
+        </Card>
 
-        {/* Preview */}
         {activeJob.preview_url ? (
           <View style={{ gap: 8 }}>
-            <Text style={{ fontSize: 15, fontWeight: "800", color: GLASS.text }}>Output Preview</Text>
+            <Text style={{ fontFamily: FONT.bold, fontSize: 15, color: COLORS.text }}>Output preview</Text>
             <FilePreviewer previewPath={activeJob.preview_url} format={activeJob.target_format} height={240} />
           </View>
         ) : null}
 
-        {/* Primary Download Button */}
-        <GlassButton
-          label="Download File"
+        <AppButton
+          label="Download file"
           icon="download"
           variant="primary"
           loading={busyAction === "download"}
@@ -202,43 +177,39 @@ export default function ResultScreen() {
           onPress={handleSaveOrOpen}
         />
 
-        {/* Secondary Glass Actions */}
-        <View style={{ flexDirection: "row", gap: 10 }}>
-          <GlassButton
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <AppButton
             label="Share"
             icon="share-2"
-            variant="peach"
+            variant="soft"
             loading={busyAction === "share"}
             disabled={Boolean(busyAction) && busyAction !== "share"}
             style={{ flex: 1 }}
             onPress={handleShare}
           />
-          <GlassButton
-            label="View History"
+          <AppButton
+            label="View history"
             icon="clock"
-            variant="secondary"
+            variant="soft"
             style={{ flex: 1 }}
             onPress={() => router.replace("/(tabs)/history")}
           />
         </View>
 
-        <GlassButton
-          label="Convert Another"
-          icon="repeat"
-          variant="secondary"
+        <AppButton
+          label="Convert another"
+          variant="outline"
           onPress={handleConvertAnother}
         />
 
-        <GlassButton
-          label="Delete Output File"
-          icon="trash-2"
+        <AppButton
+          label="Delete output file"
           variant="danger"
-          compact
           loading={busyAction === "delete"}
           disabled={Boolean(busyAction) && busyAction !== "delete"}
           onPress={handleDeleteTemp}
         />
       </ScrollView>
-    </GlassBackdrop>
+    </View>
   );
 }

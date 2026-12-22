@@ -1,25 +1,18 @@
 import React, { createContext, useContext } from "react";
 
-import { GLASS } from "@/theme/glass";
+import { COLORS } from "@/theme/design";
 
 interface ThemeContextValue {
   colors: {
     bg: string;
-    beige: string;
-    cream: string;
     card: string;
-    elevated: string;
-    subtle: string;
     border: string;
-    borderStrong: string;
+    divider: string;
     text: string;
     muted: string;
     primary: string;
-    primaryDeep: string;
-    softGreen: string;
-    secondary: string;
-    orange: string;
-    peach: string;
+    hero: string;
+    soft: string;
     danger: string;
     warning: string;
   };
@@ -27,32 +20,24 @@ interface ThemeContextValue {
 
 const FIXED_THEME: ThemeContextValue = {
   colors: {
-    bg: GLASS.ivory,
-    beige: GLASS.beige,
-    cream: GLASS.cream,
-    card: GLASS.surfaceCard,
-    elevated: GLASS.surfaceElevated,
-    subtle: GLASS.surfaceSubtle,
-    border: GLASS.border,
-    borderStrong: GLASS.borderStrong,
-    text: GLASS.text,
-    muted: GLASS.textSecondary,
-    primary: GLASS.emerald,
-    primaryDeep: GLASS.emeraldDeep,
-    softGreen: GLASS.softGreen,
-    secondary: GLASS.emerald,
-    orange: GLASS.orange,
-    peach: GLASS.peach,
-    danger: GLASS.danger,
-    warning: GLASS.warning,
+    bg: COLORS.bg,
+    card: COLORS.surface,
+    border: COLORS.border,
+    divider: COLORS.divider,
+    text: COLORS.text,
+    muted: COLORS.muted,
+    primary: COLORS.primary,
+    hero: COLORS.hero,
+    soft: COLORS.soft,
+    danger: COLORS.danger,
+    warning: COLORS.warning,
   },
 };
 
 const ThemeContext = createContext<ThemeContextValue>(FIXED_THEME);
 
 /**
- * Single fixed Warm Ivory Liquid Glass theme provider.
- * No dark/light switching by design.
+ * Single fixed ConvertX Forest Emerald theme provider.
  */
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   return <ThemeContext.Provider value={FIXED_THEME}>{children}</ThemeContext.Provider>;

@@ -1,16 +1,14 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import React, { useEffect, useState } from "react";
-import { Platform, ScrollView, Switch, Text, TouchableOpacity, View } from "react-native";
+import { Platform, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { GlassBackdrop } from "@/components/GlassBackdrop";
-import { GlassButton, GlassCard, GlassChip, GlassInput } from "@/components/GlassUI";
+import { AppButton, AppInput, Card, Chip, ToggleSwitch } from "@/components/UI";
 import { useConversion } from "@/context/ConversionContext";
 import { checkHealth, getApiBaseUrl, setApiBaseUrl } from "@/services/api";
 import { clearTempCache, getStorageUsageBytes } from "@/services/localStorage";
-import { GLASS } from "@/theme/glass";
+import { COLORS, FONT, RADIUS, SPACE } from "@/theme/design";
 import { formatBytes } from "@/utils/format";
 import {
   AiModelStatus,
@@ -126,301 +124,271 @@ export default function SettingsScreen() {
     setTimeout(() => setSavedNotice(""), 2500);
   };
 
-  const localCapabilitiesList = [
-    "Media3 Video",
-    "Video → GIF89a",
-    "WAV & FLAC",
-    "Audio → MP4",
-    "SVG Vector",
-    "PDF Suite",
-    "AES-256 PDF",
-    "DOCX & EPUB",
-    "ZIP / 7Z / TAR",
-    "RAR4 Extract",
-    "HEIC / AVIF / ICO",
-    "XLSX & Data",
-    "QR SVG",
-    "AI Cutout (ONNX)",
-  ];
-
-  const appTotal = storageStats.outputsBytes + storageStats.tempBytes;
-  const denom = Math.max(appTotal, 1);
-  const outPct = appTotal > 0 ? Math.max(4, Math.round((storageStats.outputsBytes / denom) * 100)) : 0;
-  const tmpPct = appTotal > 0 ? Math.max(storageStats.tempBytes > 0 ? 4 : 0, Math.round((storageStats.tempBytes / denom) * 100)) : 0;
+  const deviceUsedPct =
+    storageStats.totalBytes > 0
+      ? Math.max(4, Math.min(100, Math.round(((storageStats.totalBytes - storageStats.freeBytes) / storageStats.totalBytes) * 100)))
+      : storageStats.outputsBytes + storageStats.tempBytes > 0
+        ? 12
+        : 0;
 
   return (
-    <GlassBackdrop>
-      <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
-        <ScrollView
-          contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 112, gap: 18 }}
-          showsVerticalScrollIndicator={false}
-        >
-          <Text style={{ fontSize: 26, fontWeight: "800", color: GLASS.text, letterSpacing: -0.5 }}>
-            Settings
-          </Text>
+    <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.bg }} edges={["top"]}>
+      <ScrollView
+        contentContainerStyle={{
+          paddingHorizontal: SPACE.screenX,
+          paddingTop: 12,
+          paddingBottom: 28,
+          gap: SPACE.gap,
+        }}
+        showsVerticalScrollIndicator={false}
+      >
+        <Text style={{ fontFamily: FONT.bold, fontSize: 26, lineHeight: 32, letterSpacing: -0.4, color: COLORS.text }}>
+          Settings
+        </Text>
 
-          {/* Account Info Glass Card */}
-          <GlassCard tier="hero" blur blurIntensity={24} radius={GLASS.radiusLg} padding={16}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-              <View
-                style={{
-                  width: 52,
-                  height: 52,
-                  borderRadius: 26,
-                  backgroundColor: "rgba(248, 215, 189, 0.65)",
-                  borderWidth: 1.5,
-                  borderColor: GLASS.borderStrong,
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <Feather name="user" size={24} color={GLASS.orangeDeep} />
-              </View>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={{ fontSize: 16, fontWeight: "800", color: GLASS.text }}>On-Device Profile</Text>
-                <Text style={{ fontSize: 12, color: GLASS.textSecondary }}>
-                  No sign-in required · Files never leave your phone
-                </Text>
-              </View>
-            </View>
-          </GlassCard>
-
-          {/* Conversion Preferences */}
-          <GlassCard tier="card" radius={GLASS.radiusLg} padding={16}>
-            <View style={{ gap: 12 }}>
-              <Text style={{ fontSize: 15, fontWeight: "800", color: GLASS.text }}>Conversion Mode</Text>
-              <View style={{ flexDirection: "row", gap: 9 }}>
-                <GlassChip
-                  label="On-Device (24/7)"
-                  icon="smartphone"
-                  active={engineMode === "local"}
-                  onPress={() => setEngineMode("local")}
-                  style={{ flex: 1, justifyContent: "center", paddingVertical: 11 }}
-                />
-                <GlassChip
-                  label="Optional Cloud"
-                  icon="cloud"
-                  tone="peach"
-                  active={engineMode === "cloud"}
-                  onPress={() => setEngineMode("cloud")}
-                  style={{ flex: 1, justifyContent: "center", paddingVertical: 11 }}
-                />
-              </View>
-              <Text style={{ fontSize: 12, color: GLASS.textSecondary, lineHeight: 17 }}>
-                {engineMode === "local"
-                  ? "Runs 100% locally inside your Android phone with zero server dependency."
-                  : "Connects to a self-hosted FastAPI backend for desktop LibreOffice & RAR5."}
-              </Text>
-            </View>
-          </GlassCard>
-
-          {/* Storage Management */}
-          <GlassCard tier="card" radius={GLASS.radiusLg} padding={16}>
-            <View style={{ gap: 12 }}>
-              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                <Text style={{ fontSize: 15, fontWeight: "800", color: GLASS.text }}>Storage Management</Text>
-                {storageStats.freeBytes > 0 ? (
-                  <Text style={{ fontSize: 11, fontWeight: "800", color: GLASS.emeraldDeep }}>
-                    {formatBytes(storageStats.freeBytes)} free
-                  </Text>
-                ) : null}
-              </View>
-
-              <View style={{ gap: 6 }}>
-                <View
-                  style={{
-                    height: 10,
-                    borderRadius: 99,
-                    backgroundColor: "rgba(36, 37, 33, 0.08)",
-                    overflow: "hidden",
-                    flexDirection: "row",
-                  }}
-                >
-                  {outPct > 0 ? <View style={{ width: `${outPct}%`, backgroundColor: GLASS.emerald }} /> : null}
-                  {tmpPct > 0 ? <View style={{ width: `${tmpPct}%`, backgroundColor: GLASS.orange }} /> : null}
-                </View>
-                <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                  <Text style={{ fontSize: 11, color: GLASS.textSecondary }}>Used: {formatBytes(appTotal)}</Text>
-                  {storageStats.totalBytes > 0 ? (
-                    <Text style={{ fontSize: 11, color: GLASS.textSecondary }}>
-                      Device: {formatBytes(storageStats.totalBytes)}
-                    </Text>
-                  ) : null}
-                </View>
-              </View>
-
-              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
-                  <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: GLASS.emerald }} />
-                  <Text style={{ fontSize: 13, color: GLASS.textSecondary }}>Saved Outputs</Text>
-                </View>
-                <Text style={{ fontSize: 13, fontWeight: "800", color: GLASS.text }}>
-                  {formatBytes(storageStats.outputsBytes)}
-                </Text>
-              </View>
-              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
-                  <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: GLASS.orange }} />
-                  <Text style={{ fontSize: 13, color: GLASS.textSecondary }}>Temp Cache</Text>
-                </View>
-                <Text style={{ fontSize: 13, fontWeight: "800", color: GLASS.text }}>
-                  {formatBytes(storageStats.tempBytes)}
-                </Text>
-              </View>
-
-              <GlassButton
-                label="Clear Temp Cache"
-                icon="trash-2"
-                variant="secondary"
-                compact
-                onPress={handleClearCache}
-              />
-            </View>
-          </GlassCard>
-
-          {/* File Cleanup & Notifications */}
-          <GlassCard tier="card" radius={GLASS.radiusLg} padding={16}>
-            <View style={{ gap: 14 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: 14, fontWeight: "700", color: GLASS.text }}>Auto-Clean Temp Files</Text>
-                  <Text style={{ fontSize: 11, color: GLASS.textSecondary }}>
-                    Sweep working files older than 2 hours
-                  </Text>
-                </View>
-                <Switch
-                  value={autoCleanup}
-                  onValueChange={toggleAutoCleanup}
-                  trackColor={{ false: "rgba(36,37,33,0.16)", true: GLASS.softGreen }}
-                  thumbColor={autoCleanup ? GLASS.emerald : GLASS.cream}
-                />
-              </View>
-              <View style={{ height: 1, backgroundColor: GLASS.warmOutline }} />
-              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: 14, fontWeight: "700", color: GLASS.text }}>Conversion Notifications</Text>
-                  <Text style={{ fontSize: 11, color: GLASS.textSecondary }}>
-                    Alert when background media jobs complete
-                  </Text>
-                </View>
-                <Switch
-                  value={notificationsEnabled}
-                  onValueChange={toggleNotifications}
-                  trackColor={{ false: "rgba(36,37,33,0.16)", true: GLASS.softGreen }}
-                  thumbColor={notificationsEnabled ? GLASS.emerald : GLASS.cream}
-                />
-              </View>
-            </View>
-          </GlassCard>
-
-          {/* Optional On-Device AI Model */}
-          <GlassCard tier="card" radius={GLASS.radiusLg} padding={16}>
-            <View style={{ gap: 10 }}>
-              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                <Text style={{ fontSize: 15, fontWeight: "800", color: GLASS.text }}>On-Device AI Model</Text>
-                <Text style={{ fontSize: 11, fontWeight: "800", color: aiStatus?.downloaded ? GLASS.emeraldDeep : GLASS.orangeDeep }}>
-                  {aiStatus?.downloaded ? "Installed" : "Optional · 4.6 MB"}
-                </Text>
-              </View>
-              <Text style={{ fontSize: 12, color: GLASS.textSecondary, lineHeight: 17 }}>
-                {aiStatus?.modelName || "U2-Netp (Apache-2.0)"} powers offline background removal and downloads only on demand.
-                {aiStatus?.downloaded ? ` Size: ${formatBytes(aiStatus.sizeBytes)}.` : ""}
-              </Text>
-              {aiMsg ? <Text style={{ fontSize: 11, color: GLASS.emeraldDeep, fontWeight: "600" }}>{aiMsg}</Text> : null}
-              {aiStatus?.downloaded ? (
-                <GlassButton label="Delete AI Model" icon="trash-2" variant="danger" compact loading={aiBusy} onPress={handleDeleteModel} />
-              ) : (
-                <GlassButton
-                  label={isAiModuleAvailable ? "Download Model (4.6 MB)" : "Requires Android APK"}
-                  icon="download"
-                  variant="peach"
-                  compact
-                  loading={aiBusy}
-                  disabled={!isAiModuleAvailable}
-                  onPress={handleDownloadModel}
-                />
-              )}
-            </View>
-          </GlassCard>
-
-          {/* Active Engines Summary */}
-          <GlassCard tier="subtle" radius={GLASS.radiusLg} padding={16}>
-            <View style={{ gap: 10 }}>
-              <Text style={{ fontSize: 14, fontWeight: "800", color: GLASS.text }}>Active On-Device Engines</Text>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
-                {localCapabilitiesList.map((label) => (
-                  <View
-                    key={label}
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 5,
-                      paddingHorizontal: 10,
-                      paddingVertical: 5,
-                      borderRadius: GLASS.radiusPill,
-                      backgroundColor: GLASS.emeraldMist,
-                      borderWidth: 1,
-                      borderColor: GLASS.emeraldBorder,
-                    }}
-                  >
-                    <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: GLASS.emerald }} />
-                    <Text style={{ fontSize: 11, fontWeight: "700", color: GLASS.emeraldDeep }}>{label}</Text>
-                  </View>
-                ))}
-              </View>
-            </View>
-          </GlassCard>
-
-          {/* Optional Cloud Backend URL */}
-          {engineMode === "cloud" ? (
-            <GlassCard tier="card" radius={GLASS.radiusLg} padding={16}>
-              <View style={{ gap: 10 }}>
-                <Text style={{ fontSize: 15, fontWeight: "800", color: GLASS.text }}>Cloud Backend Server URL</Text>
-                <GlassInput
-                  icon="globe"
-                  value={apiUrl}
-                  onChangeText={setApiUrl}
-                  autoCapitalize="none"
-                  placeholder="https://your-convertx-api.example.com"
-                />
-                <GlassButton label="Save & Test Connection" icon="check" compact onPress={handleSaveUrl} />
-                {Object.keys(engines).length > 0 ? (
-                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingTop: 4 }}>
-                    {Object.entries(engines).map(([name, ok]) => (
-                      <Text
-                        key={name}
-                        style={{
-                          fontSize: 11,
-                          fontWeight: "700",
-                          color: ok ? GLASS.emeraldDeep : GLASS.danger,
-                        }}
-                      >
-                        {ok ? "✓" : "✕"} {name}
-                      </Text>
-                    ))}
-                  </View>
-                ) : null}
-              </View>
-            </GlassCard>
-          ) : null}
-
-          {savedNotice ? (
-            <Text style={{ fontSize: 12, color: GLASS.emeraldDeep, textAlign: "center", fontWeight: "700" }}>
-              {savedNotice}
+        {/* Profile Card */}
+        <Card padding={14} paddingVertical={4}>
+          <View style={{ minHeight: 54, justifyContent: "center", paddingVertical: 8 }}>
+            <Text style={{ fontFamily: FONT.semibold, fontSize: 13, color: COLORS.text }}>
+              On-device profile
             </Text>
-          ) : null}
-
-          {/* About ConvertX */}
-          <View style={{ alignItems: "center", gap: 3, paddingTop: 4 }}>
-            <Text style={{ fontSize: 12, fontWeight: "800", color: GLASS.text }}>
-              ConvertX v1.0.0 · Liquid Glass Edition
-            </Text>
-            <Text style={{ fontSize: 11, color: GLASS.textSecondary, textAlign: "center" }}>
-              Media3 · PDFBox-Android · Commons Compress &amp; Junrar · ONNX Runtime
+            <Text style={{ fontFamily: FONT.regular, fontSize: 12, color: COLORS.muted, marginTop: 2 }}>
+              No sign-in. Files stay on your phone.
             </Text>
           </View>
-        </ScrollView>
-      </SafeAreaView>
-    </GlassBackdrop>
+        </Card>
+
+        {/* Conversion Mode */}
+        <Text style={{ fontFamily: FONT.bold, fontSize: 15, color: COLORS.text }}>
+          Conversion mode
+        </Text>
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <Chip
+            label="On-device"
+            active={engineMode === "local"}
+            onPress={() => setEngineMode("local")}
+            style={{ flex: 1 }}
+          />
+          <Chip
+            label="Optional cloud"
+            active={engineMode === "cloud"}
+            onPress={() => setEngineMode("cloud")}
+            style={{ flex: 1 }}
+          />
+        </View>
+
+        {/* Storage */}
+        <Text style={{ fontFamily: FONT.bold, fontSize: 15, color: COLORS.text }}>
+          Storage
+        </Text>
+        <Card padding={14}>
+          <Text style={{ fontFamily: FONT.bold, fontSize: 15, color: COLORS.text }}>
+            {storageStats.totalBytes > 0
+              ? `${formatBytes(storageStats.freeBytes)} free of ${formatBytes(storageStats.totalBytes)}`
+              : `App storage used: ${formatBytes(storageStats.outputsBytes + storageStats.tempBytes)}`}
+          </Text>
+          <View
+            style={{
+              height: 8,
+              borderRadius: RADIUS.bar,
+              backgroundColor: COLORS.soft,
+              marginVertical: 10,
+              overflow: "hidden",
+            }}
+          >
+            {deviceUsedPct > 0 ? (
+              <View
+                style={{
+                  width: `${deviceUsedPct}%`,
+                  height: 8,
+                  borderRadius: RADIUS.bar,
+                  backgroundColor: COLORS.primary,
+                }}
+              />
+            ) : null}
+          </View>
+          <View style={{ minHeight: 54, justifyContent: "center" }}>
+            <Text style={{ fontFamily: FONT.semibold, fontSize: 13, color: COLORS.text }}>
+              Saved outputs
+            </Text>
+            <Text style={{ fontFamily: FONT.regular, fontSize: 12, color: COLORS.muted, marginTop: 2 }}>
+              {formatBytes(storageStats.outputsBytes)}
+            </Text>
+          </View>
+          <View
+            style={{
+              minHeight: 54,
+              flexDirection: "row",
+              justifyContent: "space-between",
+              alignItems: "center",
+              borderTopWidth: 1,
+              borderTopColor: COLORS.divider,
+              gap: 10,
+            }}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontFamily: FONT.semibold, fontSize: 13, color: COLORS.text }}>
+                Temp cache
+              </Text>
+              <Text style={{ fontFamily: FONT.regular, fontSize: 12, color: COLORS.muted, marginTop: 2 }}>
+                {formatBytes(storageStats.tempBytes)}
+              </Text>
+            </View>
+            <AppButton label="Clear" variant="soft" compact onPress={handleClearCache} />
+          </View>
+        </Card>
+
+        {/* Toggles Card */}
+        <Card padding={14} paddingVertical={4}>
+          <View
+            style={{
+              minHeight: 54,
+              flexDirection: "row",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: 10,
+              paddingVertical: 8,
+            }}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontFamily: FONT.semibold, fontSize: 13, color: COLORS.text }}>
+                Auto-clean temp files
+              </Text>
+              <Text style={{ fontFamily: FONT.regular, fontSize: 12, color: COLORS.muted, marginTop: 2 }}>
+                Older than 2 hours
+              </Text>
+            </View>
+            <ToggleSwitch
+              value={autoCleanup}
+              onValueChange={toggleAutoCleanup}
+              accessibilityLabel="Auto-clean"
+            />
+          </View>
+          <View
+            style={{
+              minHeight: 54,
+              flexDirection: "row",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: 10,
+              paddingVertical: 8,
+              borderTopWidth: 1,
+              borderTopColor: COLORS.divider,
+            }}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontFamily: FONT.semibold, fontSize: 13, color: COLORS.text }}>
+                Notifications
+              </Text>
+              <Text style={{ fontFamily: FONT.regular, fontSize: 12, color: COLORS.muted, marginTop: 2 }}>
+                When background jobs finish
+              </Text>
+            </View>
+            <ToggleSwitch
+              value={notificationsEnabled}
+              onValueChange={toggleNotifications}
+              accessibilityLabel="Notifications"
+            />
+          </View>
+        </Card>
+
+        {/* AI Model Card */}
+        <Card padding={14} paddingVertical={4}>
+          <View
+            style={{
+              minHeight: 54,
+              flexDirection: "row",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: 10,
+              paddingVertical: 8,
+            }}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontFamily: FONT.semibold, fontSize: 13, color: COLORS.text }}>
+                Background removal model
+              </Text>
+              <Text style={{ fontFamily: FONT.regular, fontSize: 12, color: COLORS.muted, marginTop: 2 }}>
+                {aiStatus?.downloaded
+                  ? `Installed · U2-Netp · ${formatBytes(aiStatus.sizeBytes)}`
+                  : isAiModuleAvailable
+                    ? "Optional · U2-Netp · 4.6 MB"
+                    : "Requires Android APK"}
+              </Text>
+            </View>
+            {aiStatus?.downloaded ? (
+              <TouchableOpacity
+                disabled={aiBusy}
+                onPress={handleDeleteModel}
+                style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8 }}
+              >
+                <Text style={{ fontFamily: FONT.semibold, fontSize: 13, color: COLORS.danger }}>
+                  Delete
+                </Text>
+              </TouchableOpacity>
+            ) : (
+              <AppButton
+                label="Download"
+                variant="soft"
+                compact
+                loading={aiBusy}
+                disabled={!isAiModuleAvailable}
+                onPress={handleDownloadModel}
+              />
+            )}
+          </View>
+          {aiMsg ? (
+            <Text style={{ fontFamily: FONT.regular, fontSize: 12, color: COLORS.primary, paddingBottom: 10 }}>
+              {aiMsg}
+            </Text>
+          ) : null}
+        </Card>
+
+        {/* Optional Cloud Server URL */}
+        {engineMode === "cloud" ? (
+          <Card padding={14}>
+            <View style={{ gap: 10 }}>
+              <Text style={{ fontFamily: FONT.bold, fontSize: 15, color: COLORS.text }}>
+                Cloud server URL
+              </Text>
+              <AppInput
+                icon="globe"
+                value={apiUrl}
+                onChangeText={setApiUrl}
+                autoCapitalize="none"
+                placeholder="https://your-convertx-api.example.com"
+              />
+              <AppButton label="Save and test" variant="primary" onPress={handleSaveUrl} />
+              {Object.keys(engines).length > 0 ? (
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                  {Object.entries(engines).map(([name, ok]) => (
+                    <Text
+                      key={name}
+                      style={{
+                        fontFamily: FONT.semibold,
+                        fontSize: 12,
+                        color: ok ? COLORS.primary : COLORS.danger,
+                      }}
+                    >
+                      {ok ? "✓" : "✕"} {name}
+                    </Text>
+                  ))}
+                </View>
+              ) : null}
+            </View>
+          </Card>
+        ) : null}
+
+        {savedNotice ? (
+          <Text style={{ fontFamily: FONT.semibold, fontSize: 12, color: COLORS.primary, textAlign: "center" }}>
+            {savedNotice}
+          </Text>
+        ) : null}
+
+        <Text style={{ fontFamily: FONT.regular, fontSize: 12, color: COLORS.muted, textAlign: "center", paddingTop: 4 }}>
+          ConvertX v1.0.0
+        </Text>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
