@@ -9,23 +9,23 @@ import {
   RefreshControl,
   ScrollView,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { FormatBadge } from "@/components/Brand";
+import { GlassBackdrop } from "@/components/GlassBackdrop";
+import { GlassButton, GlassCard, GlassChip, GlassInput } from "@/components/GlassUI";
 import { useConversion } from "@/context/ConversionContext";
-import { useTheme } from "@/context/ThemeContext";
 import { resolveAbsoluteUrl } from "@/services/api";
+import { GLASS } from "@/theme/glass";
 import { formatBytes, formatRelativeDate } from "@/utils/format";
 
 const FILTERS = ["all", "completed", "failed"] as const;
 
 export default function HistoryScreen() {
   const router = useRouter();
-  const { colors } = useTheme();
   const { history, refreshHistory, deleteJob, clearAllHistory, setActiveJob } = useConversion();
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("all");
   const [search, setSearch] = useState("");
@@ -77,197 +77,190 @@ export default function HistoryScreen() {
   });
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={["top"]}>
-      <ScrollView
-        contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: 40 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
-      >
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-          <Text style={{ fontSize: 24, fontWeight: "800", color: colors.text }}>History</Text>
-          {history.length > 0 ? (
-            <TouchableOpacity onPress={handleClearAll}>
-              <Text style={{ color: colors.danger, fontSize: 13, fontWeight: "600" }}>Clear All</Text>
-            </TouchableOpacity>
-          ) : null}
-        </View>
-
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            backgroundColor: colors.card,
-            borderRadius: 14,
-            borderWidth: 1,
-            borderColor: colors.border,
-            paddingHorizontal: 12,
-            height: 44,
-            gap: 8,
-          }}
+    <GlassBackdrop>
+      <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
+        <ScrollView
+          contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 112, gap: 16 }}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={GLASS.emerald} colors={[GLASS.emerald]} />
+          }
+          showsVerticalScrollIndicator={false}
         >
-          <Feather name="search" size={16} color={colors.muted} />
-          <TextInput
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+            <Text style={{ fontSize: 26, fontWeight: "800", color: GLASS.text, letterSpacing: -0.5 }}>
+              History
+            </Text>
+            {history.length > 0 ? (
+              <TouchableOpacity
+                onPress={handleClearAll}
+                style={{
+                  paddingHorizontal: 12,
+                  paddingVertical: 6,
+                  borderRadius: GLASS.radiusPill,
+                  backgroundColor: GLASS.dangerMist,
+                  borderWidth: 1,
+                  borderColor: GLASS.dangerBorder,
+                }}
+              >
+                <Text style={{ color: GLASS.danger, fontSize: 12, fontWeight: "700" }}>Clear All</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+
+          {/* Floating Glass Search Bar */}
+          <GlassInput
+            icon="search"
             value={search}
             onChangeText={setSearch}
+            onClear={() => setSearch("")}
             placeholder="Filter by file name or format..."
-            placeholderTextColor={colors.muted}
-            style={{ flex: 1, color: colors.text, fontSize: 13 }}
           />
-          {search ? (
-            <TouchableOpacity onPress={() => setSearch("")}>
-              <Feather name="x" size={16} color={colors.muted} />
-            </TouchableOpacity>
-          ) : null}
-        </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-          {FILTERS.map((f) => {
-            const active = filter === f;
-            return (
-              <TouchableOpacity
+          {/* Glass Filter Pills */}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+            {FILTERS.map((f) => (
+              <GlassChip
                 key={f}
+                label={f.charAt(0).toUpperCase() + f.slice(1)}
+                active={filter === f}
+                tone={f === "failed" ? "peach" : "emerald"}
                 onPress={() => setFilter(f)}
-                style={{
-                  paddingHorizontal: 14,
-                  paddingVertical: 7,
-                  borderRadius: 99,
-                  backgroundColor: active ? colors.primary : colors.card,
-                  borderWidth: 1,
-                  borderColor: active ? colors.primary : colors.border,
-                }}
-              >
-                <Text style={{ color: active ? "#FFFFFF" : colors.text, fontSize: 12, fontWeight: "600", textTransform: "capitalize" }}>
-                  {f}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+              />
+            ))}
+          </ScrollView>
 
-        {filtered.length === 0 ? (
-          <View
-            style={{
-              backgroundColor: colors.card,
-              borderRadius: 18,
-              borderWidth: 1,
-              borderColor: colors.border,
-              padding: 36,
-              alignItems: "center",
-              gap: 10,
-            }}
-          >
-            <Feather name="clock" size={28} color={colors.muted} />
-            <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15 }}>No matching conversions</Text>
-            <Text style={{ color: colors.muted, fontSize: 12, textAlign: "center", lineHeight: 17 }}>
-              Your on-device conversion history is saved privately in local SQLite.
-            </Text>
-            <TouchableOpacity
-              onPress={() => {
-                setSearch("");
-                setFilter("all");
-                router.push("/(tabs)/convert");
-              }}
-              style={{
-                marginTop: 4,
-                backgroundColor: colors.primary,
-                paddingHorizontal: 16,
-                paddingVertical: 9,
-                borderRadius: 12,
-              }}
-            >
-              <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 13 }}>Convert a File</Text>
-            </TouchableOpacity>
-          </View>
-        ) : (
-          filtered.map((job) => (
-            <View
-              key={job.id}
-              style={{
-                backgroundColor: colors.card,
-                borderRadius: 18,
-                borderWidth: 1,
-                borderColor: colors.border,
-                padding: 15,
-                gap: 10,
-              }}
-            >
-              <TouchableOpacity
-                onPress={() => {
-                  setActiveJob(job);
-                  router.push(job.status === "completed" ? "/result" : "/progress");
-                }}
-                style={{ gap: 6 }}
-              >
-                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-                  <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14, flex: 1 }} numberOfLines={1}>
-                    {job.output_filename || job.source_filename}
-                  </Text>
-                  <Text
-                    style={{
-                      fontSize: 11,
-                      fontWeight: "700",
-                      color:
-                        job.status === "completed"
-                          ? colors.secondary
-                          : job.status === "failed"
-                            ? colors.danger
-                            : colors.primary,
-                      textTransform: "capitalize",
-                    }}
-                  >
-                    {job.status}
-                  </Text>
-                </View>
-
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                  <FormatBadge format={job.source_format} size="sm" />
-                  <Feather name="arrow-right" size={12} color={colors.muted} />
-                  <FormatBadge format={job.target_format} size="sm" category="image" />
-                  <Text style={{ fontSize: 11, color: colors.muted }}>
-                    {formatBytes(job.output_size_bytes)} • {formatRelativeDate(job.created_at)}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-
-              <View style={{ flexDirection: "row", gap: 8, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
-                {job.status === "completed" && job.download_url ? (
-                  <TouchableOpacity
-                    onPress={() => handleOpenOrShare(job.download_url)}
-                    style={{
-                      flex: 1,
-                      backgroundColor: `${colors.primary}18`,
-                      borderRadius: 10,
-                      paddingVertical: 8,
-                      alignItems: "center",
-                      flexDirection: "row",
-                      justifyContent: "center",
-                      gap: 6,
-                    }}
-                  >
-                    <Feather name="share-2" size={14} color={colors.primary} />
-                    <Text style={{ color: colors.primary, fontWeight: "600", fontSize: 12 }}>Share / Save</Text>
-                  </TouchableOpacity>
-                ) : null}
-                <TouchableOpacity
-                  onPress={() => deleteJob(job.id)}
+          {filtered.length === 0 ? (
+            <GlassCard tier="card" radius={GLASS.radiusXl} padding={34}>
+              <View style={{ alignItems: "center", gap: 10 }}>
+                <View
                   style={{
-                    flex: 1,
-                    backgroundColor: "#EF444414",
-                    borderRadius: 10,
-                    paddingVertical: 8,
+                    width: 56,
+                    height: 56,
+                    borderRadius: 18,
+                    backgroundColor: GLASS.emeraldMist,
+                    borderWidth: 1,
+                    borderColor: GLASS.emeraldBorder,
                     alignItems: "center",
-                    flexDirection: "row",
                     justifyContent: "center",
-                    gap: 6,
                   }}
                 >
-                  <Feather name="trash-2" size={14} color={colors.danger} />
-                  <Text style={{ color: colors.danger, fontWeight: "600", fontSize: 12 }}>Delete</Text>
-                </TouchableOpacity>
+                  <Feather name="clock" size={26} color={GLASS.emerald} />
+                </View>
+                <Text style={{ color: GLASS.text, fontWeight: "800", fontSize: 16 }}>No matching conversions</Text>
+                <Text style={{ color: GLASS.textSecondary, fontSize: 12, textAlign: "center", lineHeight: 18 }}>
+                  Your on-device conversion history is saved privately in local SQLite.
+                </Text>
+                <GlassButton
+                  label="Convert a File"
+                  icon="upload"
+                  compact
+                  onPress={() => {
+                    setSearch("");
+                    setFilter("all");
+                    router.push("/(tabs)/convert");
+                  }}
+                  style={{ marginTop: 4 }}
+                />
               </View>
-            </View>
-          ))
-        )}
-      </ScrollView>
-    </SafeAreaView>
+            </GlassCard>
+          ) : (
+            <GlassCard tier="card" radius={GLASS.radiusLg} padding={6}>
+              {filtered.map((job, idx) => (
+                <View
+                  key={job.id}
+                  style={{
+                    padding: 14,
+                    gap: 10,
+                    borderBottomWidth: idx < filtered.length - 1 ? 1 : 0,
+                    borderBottomColor: GLASS.warmOutline,
+                  }}
+                >
+                  <TouchableOpacity
+                    onPress={() => {
+                      setActiveJob(job);
+                      router.push(job.status === "completed" ? "/result" : "/progress");
+                    }}
+                    style={{ gap: 7 }}
+                  >
+                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                      <Text style={{ color: GLASS.text, fontWeight: "800", fontSize: 14, flex: 1 }} numberOfLines={1}>
+                        {job.output_filename || job.source_filename}
+                      </Text>
+                      <View
+                        style={{
+                          paddingHorizontal: 8,
+                          paddingVertical: 3,
+                          borderRadius: 99,
+                          backgroundColor: job.status === "completed" ? GLASS.emeraldMist : GLASS.dangerMist,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 10,
+                            fontWeight: "800",
+                            textTransform: "uppercase",
+                            color: job.status === "completed" ? GLASS.emeraldDeep : GLASS.danger,
+                          }}
+                        >
+                          {job.status}
+                        </Text>
+                      </View>
+                    </View>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
+                      <FormatBadge format={job.source_format} size="sm" />
+                      <Feather name="arrow-right" size={11} color={GLASS.emerald} />
+                      <FormatBadge format={job.target_format} category="image" size="sm" />
+                      <Text style={{ fontSize: 11, color: GLASS.textSecondary }}>
+                        {formatBytes(job.output_size_bytes)} · {formatRelativeDate(job.created_at)}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+
+                  <View style={{ flexDirection: "row", gap: 8 }}>
+                    {job.status === "completed" && job.download_url ? (
+                      <TouchableOpacity
+                        onPress={() => handleOpenOrShare(job.download_url)}
+                        style={{
+                          flex: 1,
+                          flexDirection: "row",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          gap: 6,
+                          paddingVertical: 8,
+                          borderRadius: GLASS.radiusSm,
+                          backgroundColor: GLASS.emeraldMist,
+                          borderWidth: 1,
+                          borderColor: GLASS.emeraldBorder,
+                        }}
+                      >
+                        <Feather name="share-2" size={13} color={GLASS.emeraldDeep} />
+                        <Text style={{ color: GLASS.emeraldDeep, fontWeight: "700", fontSize: 12 }}>
+                          Download / Share
+                        </Text>
+                      </TouchableOpacity>
+                    ) : null}
+                    <TouchableOpacity
+                      onPress={() => deleteJob(job.id)}
+                      style={{
+                        paddingHorizontal: 13,
+                        paddingVertical: 8,
+                        borderRadius: GLASS.radiusSm,
+                        backgroundColor: GLASS.dangerMist,
+                        borderWidth: 1,
+                        borderColor: GLASS.dangerBorder,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <Feather name="trash-2" size={14} color={GLASS.danger} />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ))}
+            </GlassCard>
+          )}
+        </ScrollView>
+      </SafeAreaView>
+    </GlassBackdrop>
   );
 }

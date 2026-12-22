@@ -39,17 +39,17 @@ export function formatRelativeDate(iso: string): string {
 export function getCategoryColor(category: string): string {
   switch (category) {
     case "document":
-      return "#6C63FF";
+      return "#16865B"; // Emerald
     case "image":
-      return "#00C2A8";
+      return "#116747"; // Deep Emerald
     case "video":
-      return "#F59E0B";
+      return "#F28C45"; // Warm Orange
     case "audio":
-      return "#EC4899";
+      return "#C96A24"; // Deep Amber-Orange
     case "archive":
-      return "#3B82F6";
+      return "#5F7143"; // Warm Sage Olive
     default:
-      return "#8B5CF6";
+      return "#D9772B"; // Soft Burnt Orange
   }
 }
 

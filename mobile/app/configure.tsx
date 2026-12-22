@@ -1,33 +1,47 @@
 import { Feather } from "@expo/vector-icons";
+import { useHeaderHeight } from "@react-navigation/elements";
+import { BlurView } from "expo-blur";
 import { useRouter } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
+  Modal,
   Platform,
   ScrollView,
+  StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
+  ViewStyle,
 } from "react-native";
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from "react-native-reanimated";
 
 import { FormatBadge } from "@/components/Brand";
-import { getLocalLimitation } from "@/core/capabilities";
+import { FilePreviewer } from "@/components/FilePreviewer";
+import { GlassBackdrop } from "@/components/GlassBackdrop";
+import { GlassButton, GlassCard, GlassChip, GlassInput } from "@/components/GlassUI";
 import { useConversion } from "@/context/ConversionContext";
-import { useTheme } from "@/context/ThemeContext";
+import { getLocalLimitation } from "@/core/capabilities";
 import {
   estimateConversion,
   startBatchConversion,
   startConversion,
 } from "@/services/api";
 import { runLocalConversionJob } from "@/services/localConverters";
+import { GLASS, GLASS_SHADOW } from "@/theme/glass";
 import { EstimateResponse } from "@/types/api";
 import { formatBytes } from "@/utils/format";
 
 export default function ConfigureScreen() {
   const router = useRouter();
-  const { colors } = useTheme();
+  const headerHeight = useHeaderHeight();
   const {
     engineMode,
     capabilities,
@@ -40,7 +54,6 @@ export default function ConfigureScreen() {
   const primaryFile = selectedFiles[0];
   const isBatch = selectedFiles.length > 1;
 
-  // Compute common strictly compatible target formats across selected files
   const compatibleTargets = useMemo(() => {
     if (!selectedFiles.length) return [];
     let common = new Set(selectedFiles[0].compatible_targets);
@@ -52,6 +65,7 @@ export default function ConfigureScreen() {
   }, [selectedFiles]);
 
   const [targetFormat, setTargetFormat] = useState<string>("");
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [preset, setPreset] = useState<"high_quality" | "balanced" | "small_size">("balanced");
   const [showAdvanced, setShowAdvanced] = useState(false);
 
@@ -67,6 +81,22 @@ export default function ConfigureScreen() {
   const [estimate, setEstimate] = useState<EstimateResponse | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [localStatus, setLocalStatus] = useState("");
+
+  // Animated conversion arrow pulse
+  const arrowX = useSharedValue(0);
+  useEffect(() => {
+    arrowX.value = withRepeat(
+      withSequence(
+        withTiming(4, { duration: 750, easing: Easing.inOut(Easing.sin) }),
+        withTiming(-2, { duration: 750, easing: Easing.inOut(Easing.sin) })
+      ),
+      -1,
+      false
+    );
+  }, []);
+  const arrowStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: arrowX.value }],
+  }));
 
   useEffect(() => {
     if (!compatibleTargets.length) {
@@ -140,16 +170,17 @@ export default function ConfigureScreen() {
 
   if (!primaryFile) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: "center", justifyContent: "center", padding: 24, gap: 12 }}>
-        <Feather name="upload" size={32} color={colors.muted} />
-        <Text style={{ color: colors.text, fontSize: 16, fontWeight: "700" }}>No file selected</Text>
-        <TouchableOpacity
-          onPress={() => router.replace("/(tabs)/convert")}
-          style={{ backgroundColor: colors.primary, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 12 }}
-        >
-          <Text style={{ color: "#FFF", fontWeight: "700" }}>Select a File</Text>
-        </TouchableOpacity>
-      </View>
+      <GlassBackdrop>
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 }}>
+          <GlassCard tier="hero" blur padding={28} radius={GLASS.radiusXl}>
+            <View style={{ alignItems: "center", gap: 12 }}>
+              <Feather name="upload" size={30} color={GLASS.emerald} />
+              <Text style={{ color: GLASS.text, fontSize: 17, fontWeight: "800" }}>No file selected</Text>
+              <GlassButton label="Select a File" icon="plus" onPress={() => router.replace("/(tabs)/convert")} />
+            </View>
+          </GlassCard>
+        </View>
+      </GlassBackdrop>
     );
   }
 
@@ -158,7 +189,6 @@ export default function ConfigureScreen() {
     setSubmitting(true);
     try {
       const options = buildOptions();
-
       if (engineMode === "local") {
         let lastJob = null;
         for (let i = 0; i < selectedFiles.length; i++) {
@@ -211,315 +241,362 @@ export default function ConfigureScreen() {
   const aspectRatios = capabilities.aspect_ratios;
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: colors.bg }}
-      contentContainerStyle={{ padding: 20, gap: 18, paddingBottom: 40 }}
-    >
-      {/* Source File Summary */}
-      <View
-        style={{
-          backgroundColor: colors.card,
-          borderRadius: 18,
-          borderWidth: 1,
-          borderColor: colors.border,
-          padding: 16,
-          gap: 8,
-        }}
+    <GlassBackdrop>
+      <ScrollView
+        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: headerHeight + 10, paddingBottom: 42, gap: 18 }}
+        showsVerticalScrollIndicator={false}
       >
-        <Text style={{ fontSize: 12, fontWeight: "700", color: colors.muted, letterSpacing: 0.6 }}>
-          {isBatch ? `BATCH SOURCE (${selectedFiles.length} FILES)` : "DETECTED SOURCE FILE"}
-        </Text>
-        <Text style={{ fontSize: 16, fontWeight: "700", color: colors.text }} numberOfLines={1}>
-          {isBatch ? `${primaryFile.original_filename} + ${selectedFiles.length - 1} more` : primaryFile.original_filename}
-        </Text>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <FormatBadge format={primaryFile.detected_format} category={primaryFile.category} />
-          <Text style={{ fontSize: 13, color: colors.muted }}>{formatBytes(primaryFile.size_bytes)}</Text>
-          <Text style={{ fontSize: 11, color: colors.secondary }}>
-            {engineMode === "local" ? "On-Device" : `Verified via ${primaryFile.detection_method || "signature"}`}
-          </Text>
-        </View>
-      </View>
+        {/* File Preview */}
+        {!isBatch ? (
+          <FilePreviewer
+            localUri={primaryFile.localUri}
+            previewPath={primaryFile.preview_url}
+            format={primaryFile.detected_format}
+            height={160}
+          />
+        ) : null}
 
-      {/* Compatible Target Formats */}
-      <View style={{ gap: 10 }}>
-        <Text style={{ fontSize: 16, fontWeight: "700", color: colors.text }}>Convert To</Text>
-        {compatibleTargets.length === 0 ? (
-          <View style={{ backgroundColor: "#F59E0B1A", borderRadius: 14, padding: 14, gap: 4 }}>
-            <Text style={{ color: colors.warning, fontWeight: "700", fontSize: 13 }}>
-              Format not available on device yet
-            </Text>
-            <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 17 }}>
-              {engineMode === "local"
-                ? `On-device ${primaryFile.detected_format.toUpperCase()} conversion is not yet supported locally (e.g. RAR/DOC/PPTX/ODT). Switch to Optional Cloud Backend in Settings for legacy desktop formats.`
-                : "Selected files do not share a common supported output format."}
-            </Text>
-          </View>
-        ) : (
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
-            {compatibleTargets.map((fmt) => {
-              const selected = targetFormat === fmt;
-              return (
-                <TouchableOpacity
-                  key={fmt}
-                  onPress={() => setTargetFormat(fmt)}
-                  style={{
-                    paddingHorizontal: 16,
-                    paddingVertical: 11,
-                    borderRadius: 14,
-                    backgroundColor: selected ? colors.primary : colors.card,
-                    borderWidth: 1.5,
-                    borderColor: selected ? colors.primary : colors.border,
-                    minWidth: 74,
-                    alignItems: "center",
-                  }}
-                >
-                  <Text style={{ color: selected ? "#FFFFFF" : colors.text, fontWeight: "700", fontSize: 13 }}>
-                    {fmt.toUpperCase()}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        )}
-      </View>
-
-      {/* Smart Presets */}
-      <View style={{ gap: 10 }}>
-        <Text style={{ fontSize: 16, fontWeight: "700", color: colors.text }}>Smart Preset</Text>
-        <View style={{ flexDirection: "row", gap: 8 }}>
-          {presets.map((p) => {
-            const active = preset === p.id;
-            return (
-              <TouchableOpacity
-                key={p.id}
-                onPress={() => {
-                  setPreset(p.id);
-                  if (p.id === "high_quality") setQuality("95");
-                  else if (p.id === "balanced") setQuality("82");
-                  else setQuality("58");
-                }}
-                style={{
-                  flex: 1,
-                  backgroundColor: active ? `${colors.primary}1C` : colors.card,
-                  borderRadius: 14,
-                  borderWidth: 1.5,
-                  borderColor: active ? colors.primary : colors.border,
-                  padding: 12,
-                  gap: 3,
-                }}
-              >
-                <Text style={{ color: active ? colors.primary : colors.text, fontWeight: "700", fontSize: 12 }}>
-                  {p.label}
-                </Text>
-                <Text style={{ color: colors.muted, fontSize: 10 }} numberOfLines={2}>
-                  {p.description}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      </View>
-
-      {/* Advanced Options Accordion */}
-      {["image", "video"].includes(primaryFile.category) && compatibleTargets.length > 0 ? (
-        <View
-          style={{
-            backgroundColor: colors.card,
-            borderRadius: 18,
-            borderWidth: 1,
-            borderColor: colors.border,
-            padding: 15,
-            gap: 12,
-          }}
-        >
-          <TouchableOpacity
-            onPress={() => setShowAdvanced((v) => !v)}
-            style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}
-          >
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <Feather name="sliders" size={16} color={colors.primary} />
-              <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>Advanced Settings</Text>
-            </View>
-            <Feather name={showAdvanced ? "chevron-up" : "chevron-down"} size={18} color={colors.muted} />
-          </TouchableOpacity>
-
-          {showAdvanced && primaryFile.category === "image" ? (
-            <View style={{ gap: 10 }}>
-              <Text style={{ color: colors.muted, fontSize: 12 }}>Quality (15 – 100)</Text>
-              <TextInput
-                value={quality}
-                onChangeText={setQuality}
-                keyboardType="numeric"
-                style={{ backgroundColor: colors.elevated, borderRadius: 10, padding: 10, color: colors.text }}
-              />
-              <View style={{ flexDirection: "row", gap: 10 }}>
-                <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={{ color: colors.muted, fontSize: 12 }}>Width (px)</Text>
-                  <TextInput
-                    value={width}
-                    onChangeText={setWidth}
-                    placeholder="Auto"
-                    placeholderTextColor={colors.muted}
-                    keyboardType="numeric"
-                    style={{ backgroundColor: colors.elevated, borderRadius: 10, padding: 10, color: colors.text }}
-                  />
-                </View>
-                <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={{ color: colors.muted, fontSize: 12 }}>Height (px)</Text>
-                  <TextInput
-                    value={height}
-                    onChangeText={setHeight}
-                    placeholder="Auto"
-                    placeholderTextColor={colors.muted}
-                    keyboardType="numeric"
-                    style={{ backgroundColor: colors.elevated, borderRadius: 10, padding: 10, color: colors.text }}
-                  />
-                </View>
-              </View>
-            </View>
-          ) : null}
-
-          {showAdvanced && primaryFile.category === "video" ? (
-            <View style={{ gap: 12 }}>
-              <Text style={{ color: colors.muted, fontSize: 12 }}>Resolution (Hardware Media3)</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-                {resolutions.map((r) => (
-                  <TouchableOpacity
-                    key={r.id}
-                    onPress={() => setResolution(r.id)}
-                    style={{
-                      paddingHorizontal: 12,
-                      paddingVertical: 8,
-                      borderRadius: 10,
-                      backgroundColor: resolution === r.id ? colors.primary : colors.elevated,
-                    }}
-                  >
-                    <Text style={{ color: resolution === r.id ? "#FFF" : colors.text, fontWeight: "600", fontSize: 12 }}>
-                      {r.label}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-              <Text style={{ color: colors.muted, fontSize: 12 }}>Aspect Ratio</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-                {aspectRatios.map((ar) => (
-                  <TouchableOpacity
-                    key={ar}
-                    onPress={() => setAspectRatio(ar)}
-                    style={{
-                      paddingHorizontal: 12,
-                      paddingVertical: 8,
-                      borderRadius: 10,
-                      backgroundColor: aspectRatio === ar ? colors.primary : colors.elevated,
-                    }}
-                  >
-                    <Text style={{ color: aspectRatio === ar ? "#FFF" : colors.text, fontWeight: "600", fontSize: 12 }}>
-                      {ar}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-              <View style={{ flexDirection: "row", gap: 10 }}>
-                <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={{ color: colors.muted, fontSize: 12 }}>FPS</Text>
-                  <TextInput value={fps} onChangeText={setFps} placeholder="Original" placeholderTextColor={colors.muted} keyboardType="numeric" style={{ backgroundColor: colors.elevated, borderRadius: 10, padding: 10, color: colors.text }} />
-                </View>
-                <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={{ color: colors.muted, fontSize: 12 }}>Audio Bitrate</Text>
-                  <TextInput value={audioBitrate} onChangeText={setAudioBitrate} placeholder="128k" placeholderTextColor={colors.muted} style={{ backgroundColor: colors.elevated, borderRadius: 10, padding: 10, color: colors.text }} />
-                </View>
-              </View>
-              {targetFormat === "gif" ? (
-                <View style={{ gap: 6 }}>
-                  <Text style={{ color: colors.muted, fontSize: 12 }}>Max GIF Duration (keeps file &amp; RAM lean)</Text>
-                  <View style={{ flexDirection: "row", gap: 8 }}>
-                    {["5", "10", "15"].map((sec) => (
-                      <TouchableOpacity
-                        key={sec}
-                        onPress={() => setGifDuration(sec)}
-                        style={{
-                          flex: 1,
-                          paddingVertical: 8,
-                          borderRadius: 10,
-                          alignItems: "center",
-                          backgroundColor: gifDuration === sec ? colors.primary : colors.elevated,
-                        }}
-                      >
-                        <Text style={{ color: gifDuration === sec ? "#FFF" : colors.text, fontWeight: "700", fontSize: 12 }}>
-                          {sec}s
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                </View>
-              ) : null}
-            </View>
-          ) : null}
-        </View>
-      ) : null}
-
-      {/* Estimate & Limitation Notice */}
-      {estimate && compatibleTargets.length > 0 ? (
-        <View
-          style={{
-            backgroundColor: colors.card,
-            borderRadius: 16,
-            borderWidth: 1,
-            borderColor: colors.border,
-            padding: 14,
-            gap: 8,
-          }}
-        >
-          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-            <Text style={{ color: colors.muted, fontSize: 13 }}>Estimated Output Size</Text>
-            <Text style={{ color: colors.secondary, fontSize: 15, fontWeight: "800" }}>
-              {estimate.estimated_output_bytes ? `~${formatBytes(estimate.estimated_output_bytes)}` : "Calculated after conversion"}
-            </Text>
-          </View>
-          {estimate.limitation_notice ? (
-            <View style={{ flexDirection: "row", gap: 8, backgroundColor: "#F59E0B1A", padding: 10, borderRadius: 10 }}>
-              <Feather name="info" size={16} color={colors.warning} />
-              <Text style={{ color: colors.warning, fontSize: 11, flex: 1, lineHeight: 16 }}>
-                {estimate.limitation_notice}
+        {/* Source -> Target Separate Glass Panels with Animated Arrow */}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <GlassCard tier="card" radius={GLASS.radiusLg} padding={14} style={{ flex: 1 }}>
+            <View style={{ gap: 6, alignItems: "center" }}>
+              <Text style={{ fontSize: 10, fontWeight: "800", letterSpacing: 0.7, color: GLASS.textSecondary }}>
+                {isBatch ? `SOURCE (${selectedFiles.length})` : "SOURCE"}
+              </Text>
+              <FormatBadge format={primaryFile.detected_format} category={primaryFile.category} size="lg" />
+              <Text style={{ fontSize: 11, color: GLASS.textSecondary }} numberOfLines={1}>
+                {formatBytes(primaryFile.size_bytes)}
               </Text>
             </View>
-          ) : null}
-        </View>
-      ) : null}
+          </GlassCard>
 
-      {/* Convert CTA */}
-      <TouchableOpacity
-        onPress={handleConvert}
-        disabled={submitting || !targetFormat}
-        style={{
-          backgroundColor: submitting || !targetFormat ? colors.elevated : colors.primary,
-          borderRadius: 16,
-          paddingVertical: 17,
-          alignItems: "center",
-          flexDirection: "row",
-          justifyContent: "center",
-          gap: 10,
-        }}
-      >
-        {submitting ? (
-          <>
-            <ActivityIndicator color="#FFFFFF" />
-            <Text style={{ color: "#FFFFFF", fontSize: 14, fontWeight: "700" }}>{localStatus || "Converting..."}</Text>
-          </>
+          <Animated.View style={arrowStyle}>
+            <View
+              style={[
+                GLASS_SHADOW.emerald,
+                {
+                  width: 38,
+                  height: 38,
+                  borderRadius: 19,
+                  backgroundColor: GLASS.emerald,
+                  borderWidth: 1,
+                  borderColor: "rgba(255,255,255,0.4)",
+                  alignItems: "center",
+                  justifyContent: "center",
+                },
+              ]}
+            >
+              <Feather name="arrow-right" size={18} color={GLASS.white} />
+            </View>
+          </Animated.View>
+
+          <TouchableOpacity
+            style={{ flex: 1 }}
+            activeOpacity={0.85}
+            disabled={compatibleTargets.length === 0}
+            onPress={() => setSheetOpen(true)}
+          >
+            <GlassCard tier="emerald" blur blurIntensity={20} radius={GLASS.radiusLg} padding={14}>
+              <View style={{ gap: 6, alignItems: "center" }}>
+                <Text style={{ fontSize: 10, fontWeight: "800", letterSpacing: 0.7, color: GLASS.emeraldDeep }}>
+                  TARGET ▾
+                </Text>
+                {targetFormat ? (
+                  <FormatBadge format={targetFormat} category="image" size="lg" />
+                ) : (
+                  <Text style={{ fontSize: 13, fontWeight: "700", color: GLASS.warning }}>None</Text>
+                )}
+                <Text style={{ fontSize: 11, color: GLASS.emeraldDeep, fontWeight: "600" }}>
+                  Tap to change
+                </Text>
+              </View>
+            </GlassCard>
+          </TouchableOpacity>
+        </View>
+
+        {/* Source Filename Pill */}
+        <GlassCard tier="subtle" radius={GLASS.radiusMd} padding={13}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <Feather name="file" size={16} color={GLASS.emerald} />
+            <Text style={{ flex: 1, color: GLASS.text, fontWeight: "700", fontSize: 13 }} numberOfLines={1}>
+              {isBatch ? `${primaryFile.original_filename} + ${selectedFiles.length - 1} more` : primaryFile.original_filename}
+            </Text>
+            <Text style={{ color: GLASS.emeraldDeep, fontSize: 11, fontWeight: "700" }}>
+              {engineMode === "local" ? "On-Device" : "Cloud"}
+            </Text>
+          </View>
+        </GlassCard>
+
+        {compatibleTargets.length === 0 ? (
+          <GlassCard tier="peach" radius={GLASS.radiusLg} padding={16}>
+            <View style={{ gap: 6 }}>
+              <Text style={{ color: GLASS.orangeDeep, fontWeight: "800", fontSize: 14 }}>
+                Format not available on device yet
+              </Text>
+              <Text style={{ color: GLASS.textSecondary, fontSize: 12, lineHeight: 18 }}>
+                {engineMode === "local"
+                  ? `On-device ${primaryFile.detected_format.toUpperCase()} conversion is not yet supported locally (e.g. RAR5/DOC/PPTX/ODT). Switch to Optional Cloud in Settings for desktop formats.`
+                  : "Selected files do not share a common supported output format."}
+              </Text>
+            </View>
+          </GlassCard>
         ) : (
           <>
-            <Feather name="zap" size={19} color={targetFormat ? "#FFFFFF" : colors.muted} />
-            <Text style={{ color: targetFormat ? "#FFFFFF" : colors.muted, fontSize: 16, fontWeight: "800" }}>
-              {!targetFormat
-                ? "Select Supported Format"
-                : isBatch
-                  ? `Convert ${selectedFiles.length} Files to ${targetFormat.toUpperCase()}`
-                  : `Convert to ${targetFormat.toUpperCase()}`}
-            </Text>
+            {/* Quick Target Selector Chips */}
+            <View style={{ gap: 10 }}>
+              <Text style={{ fontSize: 15, fontWeight: "800", color: GLASS.text }}>Output Format</Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 9 }}>
+                {compatibleTargets.map((fmt) => (
+                  <GlassChip
+                    key={fmt}
+                    label={fmt.toUpperCase()}
+                    active={targetFormat === fmt}
+                    onPress={() => setTargetFormat(fmt)}
+                  />
+                ))}
+              </View>
+            </View>
+
+            {/* Smart Presets */}
+            <View style={{ gap: 10 }}>
+              <Text style={{ fontSize: 15, fontWeight: "800", color: GLASS.text }}>Quality Preset</Text>
+              <View style={{ flexDirection: "row", gap: 9 }}>
+                {presets.map((p) => {
+                  const active = preset === p.id;
+                  return (
+                    <TouchableOpacity
+                      key={p.id}
+                      style={{ flex: 1 }}
+                      activeOpacity={0.85}
+                      onPress={() => setPreset(p.id)}
+                    >
+                      <GlassCard
+                        tier={active ? "emerald" : "card"}
+                        radius={GLASS.radiusMd}
+                        padding={12}
+                      >
+                        <View style={{ gap: 3 }}>
+                          <Text
+                            style={{
+                              fontSize: 12,
+                              fontWeight: "800",
+                              color: active ? GLASS.emeraldDeep : GLASS.text,
+                            }}
+                            numberOfLines={1}
+                          >
+                            {p.label}
+                          </Text>
+                          <Text style={{ fontSize: 10, color: GLASS.textSecondary }} numberOfLines={2}>
+                            {p.description}
+                          </Text>
+                        </View>
+                      </GlassCard>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* Expandable Advanced Glass Panel */}
+            {["image", "video"].includes(primaryFile.category) ? (
+              <GlassCard tier="card" radius={GLASS.radiusLg} padding={15}>
+                <TouchableOpacity
+                  onPress={() => setShowAdvanced((v) => !v)}
+                  style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}
+                >
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <Feather name="sliders" size={16} color={GLASS.emerald} />
+                    <Text style={{ color: GLASS.text, fontWeight: "800", fontSize: 14 }}>Advanced Settings</Text>
+                  </View>
+                  <Feather
+                    name={showAdvanced ? "chevron-up" : "chevron-down"}
+                    size={18}
+                    color={GLASS.textSecondary}
+                  />
+                </TouchableOpacity>
+
+                {showAdvanced && primaryFile.category === "image" ? (
+                  <View style={{ gap: 10, marginTop: 14 }}>
+                    <Text style={{ color: GLASS.textSecondary, fontSize: 12, fontWeight: "600" }}>
+                      Quality (15 – 100)
+                    </Text>
+                    <GlassInput value={quality} onChangeText={setQuality} keyboardType="numeric" />
+                    <View style={{ flexDirection: "row", gap: 10 }}>
+                      <View style={{ flex: 1, gap: 4 }}>
+                        <Text style={{ color: GLASS.textSecondary, fontSize: 12, fontWeight: "600" }}>Width (px)</Text>
+                        <GlassInput value={width} onChangeText={setWidth} placeholder="Auto" keyboardType="numeric" />
+                      </View>
+                      <View style={{ flex: 1, gap: 4 }}>
+                        <Text style={{ color: GLASS.textSecondary, fontSize: 12, fontWeight: "600" }}>Height (px)</Text>
+                        <GlassInput value={height} onChangeText={setHeight} placeholder="Auto" keyboardType="numeric" />
+                      </View>
+                    </View>
+                  </View>
+                ) : null}
+
+                {showAdvanced && primaryFile.category === "video" ? (
+                  <View style={{ gap: 12, marginTop: 14 }}>
+                    <Text style={{ color: GLASS.textSecondary, fontSize: 12, fontWeight: "600" }}>
+                      Resolution (Hardware Media3)
+                    </Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                      {resolutions.map((r) => (
+                        <GlassChip
+                          key={r.id}
+                          label={r.label}
+                          active={resolution === r.id}
+                          onPress={() => setResolution(r.id)}
+                        />
+                      ))}
+                    </ScrollView>
+                    <Text style={{ color: GLASS.textSecondary, fontSize: 12, fontWeight: "600" }}>
+                      Aspect Ratio
+                    </Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                      {aspectRatios.map((ar) => (
+                        <GlassChip
+                          key={ar}
+                          label={ar}
+                          active={aspectRatio === ar}
+                          onPress={() => setAspectRatio(ar)}
+                        />
+                      ))}
+                    </ScrollView>
+                    <View style={{ flexDirection: "row", gap: 10 }}>
+                      <View style={{ flex: 1, gap: 4 }}>
+                        <Text style={{ color: GLASS.textSecondary, fontSize: 12, fontWeight: "600" }}>FPS</Text>
+                        <GlassInput value={fps} onChangeText={setFps} placeholder="Original" keyboardType="numeric" />
+                      </View>
+                      <View style={{ flex: 1, gap: 4 }}>
+                        <Text style={{ color: GLASS.textSecondary, fontSize: 12, fontWeight: "600" }}>Audio Bitrate</Text>
+                        <GlassInput value={audioBitrate} onChangeText={setAudioBitrate} placeholder="128k" />
+                      </View>
+                    </View>
+                    {targetFormat === "gif" ? (
+                      <View style={{ gap: 6 }}>
+                        <Text style={{ color: GLASS.textSecondary, fontSize: 12, fontWeight: "600" }}>
+                          Max GIF Duration
+                        </Text>
+                        <View style={{ flexDirection: "row", gap: 8 }}>
+                          {["5", "10", "15"].map((sec) => (
+                            <GlassChip
+                              key={sec}
+                              label={`${sec}s`}
+                              tone="peach"
+                              active={gifDuration === sec}
+                              onPress={() => setGifDuration(sec)}
+                              style={{ flex: 1, justifyContent: "center" }}
+                            />
+                          ))}
+                        </View>
+                      </View>
+                    ) : null}
+                  </View>
+                ) : null}
+              </GlassCard>
+            ) : null}
+
+            {/* Size Estimate & Honest Limitation Notice */}
+            {estimate ? (
+              <GlassCard tier="elevated" radius={GLASS.radiusMd} padding={14}>
+                <View style={{ gap: 8 }}>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                    <Text style={{ color: GLASS.textSecondary, fontSize: 13, fontWeight: "600" }}>
+                      Estimated Output Size
+                    </Text>
+                    <Text style={{ color: GLASS.emeraldDeep, fontSize: 15, fontWeight: "800" }}>
+                      {estimate.estimated_output_bytes
+                        ? `~${formatBytes(estimate.estimated_output_bytes)}`
+                        : "Calculated on output"}
+                    </Text>
+                  </View>
+                  {estimate.limitation_notice ? (
+                    <View
+                      style={{
+                        backgroundColor: GLASS.peachMist,
+                        borderRadius: 10,
+                        padding: 10,
+                        borderWidth: 1,
+                        borderColor: GLASS.peachBorder,
+                      }}
+                    >
+                      <Text style={{ color: GLASS.orangeDeep, fontSize: 11, lineHeight: 16, fontWeight: "600" }}>
+                        {estimate.limitation_notice}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+              </GlassCard>
+            ) : null}
+
+            {/* Prominent Primary Convert Button */}
+            <GlassButton
+              label={
+                submitting
+                  ? localStatus || "Converting..."
+                  : isBatch
+                    ? `Convert ${selectedFiles.length} Files to ${targetFormat.toUpperCase()}`
+                    : `Convert to ${targetFormat.toUpperCase()}`
+              }
+              icon="zap"
+              variant="primary"
+              loading={submitting}
+              disabled={!targetFormat}
+              onPress={handleConvert}
+            />
           </>
         )}
-      </TouchableOpacity>
-    </ScrollView>
+      </ScrollView>
+
+      {/* Glass Target Format Bottom Sheet */}
+      <Modal visible={sheetOpen} transparent animationType="slide" onRequestClose={() => setSheetOpen(false)}>
+        <View style={{ flex: 1, backgroundColor: "rgba(36, 37, 33, 0.28)", justifyContent: "flex-end" }}>
+          <View
+            style={[
+              GLASS_SHADOW.float,
+              {
+                borderTopLeftRadius: GLASS.radiusXl,
+                borderTopRightRadius: GLASS.radiusXl,
+                overflow: "hidden",
+                borderTopWidth: 1,
+                borderLeftWidth: 1,
+                borderRightWidth: 1,
+                borderColor: GLASS.borderStrong,
+                backgroundColor: GLASS.surfaceModal,
+              },
+              Platform.OS === "web"
+                ? ({ backdropFilter: "blur(26px)", WebkitBackdropFilter: "blur(26px)" } as ViewStyle)
+                : undefined,
+            ]}
+          >
+            {Platform.OS !== "web" ? (
+              <BlurView
+                intensity={34}
+                tint="light"
+                style={StyleSheet.absoluteFill}
+                experimentalBlurMethod={Platform.OS === "android" ? "none" : undefined}
+              />
+            ) : null}
+            <View style={{ padding: 22, paddingBottom: 34, gap: 14 }}>
+              <View style={{ alignSelf: "center", width: 42, height: 4, borderRadius: 2, backgroundColor: "rgba(36,37,33,0.18)" }} />
+              <Text style={{ fontSize: 19, fontWeight: "800", color: GLASS.text }}>Choose Output Format</Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+                {compatibleTargets.map((fmt) => (
+                  <GlassChip
+                    key={fmt}
+                    label={fmt.toUpperCase()}
+                    active={targetFormat === fmt}
+                    onPress={() => {
+                      setTargetFormat(fmt);
+                      setSheetOpen(false);
+                    }}
+                  />
+                ))}
+              </View>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </GlassBackdrop>
   );
 }

@@ -5,8 +5,8 @@ import { LocalConvertResult } from "@/services/localConverters/imageConverter";
 
 export function generateQrSvgMarkup(
   content: string,
-  fg = "#111827",
-  bg = "#FFFFFF",
+  fg = "#242521",
+  bg = "#FAF9F5",
   margin = 4
 ): string {
   const trimmed = (content || "").trim();
@@ -38,8 +38,8 @@ export function generateQrSvgMarkup(
 
 export async function generateQrSvgLocally(
   content: string,
-  fg = "#111827",
-  bg = "#FFFFFF"
+  fg = "#242521",
+  bg = "#FAF9F5"
 ): Promise<LocalConvertResult> {
   const svg = generateQrSvgMarkup(content, fg, bg);
   return writeTextOutput(svg, "convertx_qr.svg", "image/svg+xml", "svg");

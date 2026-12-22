@@ -211,3 +211,46 @@ test("QR Code SVG generation works offline", async () => {
   const svg = await QRCode.toString("https://github.com/VIGNESH-COLD/convertx", { type: "svg" });
   assert.match(svg, /<svg[\s\S]*<\/svg>/);
 });
+
+test("Liquid Glass palette enforces zero blue/purple colors and no theme toggle", () => {
+  const dirs = ["app", "src"];
+  const files = [];
+  const walk = (d) => {
+    for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
+      const full = path.join(d, ent.name);
+      if (ent.isDirectory()) walk(full);
+      else if (/\.(ts|tsx)$/.test(ent.name)) files.push(full);
+    }
+  };
+  for (const d of dirs) walk(path.join(MOBILE_ROOT, d));
+  files.push(path.join(MOBILE_ROOT, "app.json"));
+
+  const rgbToHue = (hex) => {
+    const r = parseInt(hex.slice(1, 3), 16) / 255;
+    const g = parseInt(hex.slice(3, 5), 16) / 255;
+    const b = parseInt(hex.slice(5, 7), 16) / 255;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const d = max - min;
+    const sat = max === 0 ? 0 : d / max;
+    if (d === 0) return { hue: 0, sat };
+    let hue = 0;
+    if (max === r) hue = ((g - b) / d) % 6;
+    else if (max === g) hue = (b - r) / d + 2;
+    else hue = (r - g) / d + 4;
+    hue = (hue * 60 + 360) % 360;
+    return { hue, sat };
+  };
+
+  for (const file of files) {
+    const content = fs.readFileSync(file, "utf8");
+    assert.ok(!/toggleTheme/.test(content), `Theme toggle forbidden in ${file}`);
+    assert.ok(!/\bisDark\b/.test(content), `Dark/light mode flag forbidden in ${file}`);
+    for (const m of content.matchAll(/#[0-9A-Fa-f]{6}\b/g)) {
+      const { hue, sat } = rgbToHue(m[0]);
+      if (sat > 0.12 && hue >= 175 && hue <= 305) {
+        assert.fail(`Forbidden blue/cyan/purple color ${m[0]} (hue=${hue.toFixed(1)}) in ${file}`);
+      }
+    }
+  }
+});

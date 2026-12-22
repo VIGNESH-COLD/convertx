@@ -1,18 +1,21 @@
 import { Feather } from "@expo/vector-icons";
+import { useHeaderHeight } from "@react-navigation/elements";
 import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
-import { Text, TouchableOpacity, View } from "react-native";
+import { Text, View } from "react-native";
 
 import { FormatBadge, ProgressRing } from "@/components/Brand";
+import { GlassBackdrop } from "@/components/GlassBackdrop";
+import { GlassButton, GlassCard } from "@/components/GlassUI";
 import { useConversion } from "@/context/ConversionContext";
-import { useTheme } from "@/context/ThemeContext";
 import { cancelJob, getJobStatus } from "@/services/api";
 import { subscribeJobProgress } from "@/services/ws";
+import { GLASS } from "@/theme/glass";
 import { formatEta } from "@/utils/format";
 
 export default function ProgressScreen() {
   const router = useRouter();
-  const { colors } = useTheme();
+  const headerHeight = useHeaderHeight();
   const { activeJob, setActiveJob, refreshHistory } = useConversion();
 
   const [progress, setProgress] = useState(activeJob?.progress ?? 0);
@@ -74,80 +77,83 @@ export default function ProgressScreen() {
   if (!activeJob) return null;
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg, padding: 24, justifyContent: "center", alignItems: "center", gap: 22 }}>
-      <ProgressRing
-        progress={status === "failed" ? 0 : progress}
-        label={status === "failed" ? "Failed" : formatEta(eta) || status}
-      />
-
-      <View style={{ alignItems: "center", gap: 8 }}>
-        <Text style={{ fontSize: 18, fontWeight: "800", color: colors.text, textAlign: "center" }} numberOfLines={2}>
-          {activeJob.source_filename}
-        </Text>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <FormatBadge format={activeJob.source_format} />
-          <Feather name="arrow-right" size={16} color={colors.muted} />
-          <FormatBadge format={activeJob.target_format} category="image" />
-        </View>
-      </View>
-
+    <GlassBackdrop>
       <View
         style={{
-          backgroundColor: colors.card,
-          borderRadius: 16,
-          borderWidth: 1,
-          borderColor: status === "failed" ? colors.danger : colors.border,
-          padding: 16,
-          width: "100%",
+          flex: 1,
+          paddingHorizontal: 24,
+          paddingTop: headerHeight + 16,
+          paddingBottom: 32,
+          justifyContent: "center",
           alignItems: "center",
-          gap: 6,
+          gap: 24,
         }}
       >
-        <Text
-          style={{
-            color: status === "failed" ? colors.danger : colors.text,
-            fontSize: 14,
-            fontWeight: "600",
-            textAlign: "center",
-          }}
-        >
-          {errorMsg || message}
-        </Text>
-        {status === "processing" ? (
-          <Text style={{ color: colors.muted, fontSize: 12 }}>Real-time WebSocket progress active</Text>
-        ) : null}
-      </View>
+        <ProgressRing
+          progress={status === "failed" ? 0 : progress}
+          label={status === "failed" ? "Failed" : formatEta(eta) || status}
+        />
 
-      {status === "failed" || status === "cancelled" ? (
-        <TouchableOpacity
-          onPress={() => router.replace("/(tabs)/convert")}
-          style={{
-            backgroundColor: colors.primary,
-            borderRadius: 14,
-            paddingHorizontal: 28,
-            paddingVertical: 14,
-          }}
-        >
-          <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 15 }}>Try Another File</Text>
-        </TouchableOpacity>
-      ) : (
-        <TouchableOpacity
-          onPress={handleCancel}
-          style={{
-            borderRadius: 14,
-            borderWidth: 1.5,
-            borderColor: colors.danger,
-            paddingHorizontal: 28,
-            paddingVertical: 12,
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 8,
-          }}
-        >
-          <Feather name="x-circle" size={17} color={colors.danger} />
-          <Text style={{ color: colors.danger, fontWeight: "700", fontSize: 14 }}>Cancel Conversion</Text>
-        </TouchableOpacity>
-      )}
-    </View>
+        {/* Floating Glass Conversion Details Panel */}
+        <GlassCard tier="hero" blur blurIntensity={26} radius={GLASS.radiusXl} padding={20} style={{ width: "100%" }}>
+          <View style={{ alignItems: "center", gap: 12 }}>
+            <Text style={{ fontSize: 18, fontWeight: "800", color: GLASS.text, textAlign: "center" }} numberOfLines={2}>
+              {activeJob.source_filename}
+            </Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <FormatBadge format={activeJob.source_format} size="md" />
+              <Feather name="arrow-right" size={16} color={GLASS.emerald} />
+              <FormatBadge format={activeJob.target_format} category="image" size="md" />
+            </View>
+            <View
+              style={{
+                width: "100%",
+                backgroundColor: status === "failed" ? GLASS.dangerMist : GLASS.emeraldMist,
+                borderRadius: GLASS.radiusMd,
+                borderWidth: 1,
+                borderColor: status === "failed" ? GLASS.dangerBorder : GLASS.emeraldBorder,
+                padding: 13,
+                alignItems: "center",
+                gap: 4,
+              }}
+            >
+              <Text
+                style={{
+                  color: status === "failed" ? GLASS.danger : GLASS.emeraldDeep,
+                  fontSize: 13,
+                  fontWeight: "700",
+                  textAlign: "center",
+                }}
+              >
+                {errorMsg || message}
+              </Text>
+              {status === "processing" ? (
+                <Text style={{ color: GLASS.textSecondary, fontSize: 11 }}>
+                  Live conversion telemetry active
+                </Text>
+              ) : null}
+            </View>
+          </View>
+        </GlassCard>
+
+        {status === "failed" || status === "cancelled" ? (
+          <GlassButton
+            label="Try Another File"
+            icon="refresh-cw"
+            variant="primary"
+            onPress={() => router.replace("/(tabs)/convert")}
+            style={{ width: "100%" }}
+          />
+        ) : (
+          <GlassButton
+            label="Cancel Conversion"
+            icon="x-circle"
+            variant="danger"
+            onPress={handleCancel}
+            style={{ width: "100%" }}
+          />
+        )}
+      </View>
+    </GlassBackdrop>
   );
 }

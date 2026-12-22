@@ -161,7 +161,7 @@ export const LOCAL_CATEGORIES: CategoryItem[] = [
     title: "Documents",
     subtitle: "PDF, DOCX, EPUB, XLSX, MD",
     icon: "file-text",
-    color: "#6C63FF",
+    color: "#16865B",
     formats: ["pdf", "docx", "epub", "xlsx", "csv", "md", "html", "txt"],
   },
   {
@@ -169,7 +169,7 @@ export const LOCAL_CATEGORIES: CategoryItem[] = [
     title: "Images",
     subtitle: "JPG, PNG, WebP, HEIC, SVG, ICO",
     icon: "image",
-    color: "#00C2A8",
+    color: "#116747",
     formats: ["jpg", "png", "webp", "heic", "avif", "svg", "bmp", "ico", "gif"],
   },
   {
@@ -177,7 +177,7 @@ export const LOCAL_CATEGORIES: CategoryItem[] = [
     title: "Videos",
     subtitle: "MP4, GIF, M4A, WAV, FLAC",
     icon: "film",
-    color: "#F59E0B",
+    color: "#F28C45",
     formats: ["mp4", "mov", "mkv", "webm", "avi"],
   },
   {
@@ -185,7 +185,7 @@ export const LOCAL_CATEGORIES: CategoryItem[] = [
     title: "Audio",
     subtitle: "M4A, WAV, FLAC, Audio → MP4",
     icon: "music",
-    color: "#EC4899",
+    color: "#C96A24",
     formats: ["mp3", "wav", "aac", "m4a", "flac", "ogg"],
   },
   {
@@ -193,15 +193,15 @@ export const LOCAL_CATEGORIES: CategoryItem[] = [
     title: "Archives",
     subtitle: "ZIP, 7Z, TAR, TAR.GZ, RAR4",
     icon: "archive",
-    color: "#3B82F6",
+    color: "#5F7143",
     formats: ["zip", "7z", "tar", "tar.gz", "rar"],
   },
   {
     id: "other",
-    title: "Data & QR",
-    subtitle: "JSON ↔ CSV ↔ XML, QR SVG",
+    title: "Other Tools",
+    subtitle: "JSON ↔ CSV ↔ XML, QR, AI",
     icon: "code",
-    color: "#8B5CF6",
+    color: "#D9772B",
     formats: ["json", "xml", "csv"],
   },
 ];

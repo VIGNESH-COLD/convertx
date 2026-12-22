@@ -1,74 +1,63 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import React, { createContext, useContext, useEffect, useState } from "react";
-import { useColorScheme } from "react-native";
+import React, { createContext, useContext } from "react";
 
-type ThemeMode = "light" | "dark" | "system";
+import { GLASS } from "@/theme/glass";
 
 interface ThemeContextValue {
-  mode: ThemeMode;
-  isDark: boolean;
-  setMode: (mode: ThemeMode) => void;
-  toggleTheme: () => void;
   colors: {
     bg: string;
+    beige: string;
+    cream: string;
     card: string;
     elevated: string;
+    subtle: string;
     border: string;
+    borderStrong: string;
     text: string;
     muted: string;
     primary: string;
+    primaryDeep: string;
+    softGreen: string;
     secondary: string;
+    orange: string;
+    peach: string;
     danger: string;
     warning: string;
   };
 }
 
-const ThemeContext = createContext<ThemeContextValue | null>(null);
-const THEME_KEY = "convertx_theme_mode";
+const FIXED_THEME: ThemeContextValue = {
+  colors: {
+    bg: GLASS.ivory,
+    beige: GLASS.beige,
+    cream: GLASS.cream,
+    card: GLASS.surfaceCard,
+    elevated: GLASS.surfaceElevated,
+    subtle: GLASS.surfaceSubtle,
+    border: GLASS.border,
+    borderStrong: GLASS.borderStrong,
+    text: GLASS.text,
+    muted: GLASS.textSecondary,
+    primary: GLASS.emerald,
+    primaryDeep: GLASS.emeraldDeep,
+    softGreen: GLASS.softGreen,
+    secondary: GLASS.emerald,
+    orange: GLASS.orange,
+    peach: GLASS.peach,
+    danger: GLASS.danger,
+    warning: GLASS.warning,
+  },
+};
 
+const ThemeContext = createContext<ThemeContextValue>(FIXED_THEME);
+
+/**
+ * Single fixed Warm Ivory Liquid Glass theme provider.
+ * No dark/light switching by design.
+ */
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const systemScheme = useColorScheme();
-  const [mode, setModeState] = useState<ThemeMode>("light");
-
-  useEffect(() => {
-    AsyncStorage.getItem(THEME_KEY).then((saved) => {
-      if (saved === "light" || saved === "dark" || saved === "system") {
-        setModeState(saved);
-      }
-    });
-  }, []);
-
-  const setMode = (next: ThemeMode) => {
-    setModeState(next);
-    AsyncStorage.setItem(THEME_KEY, next).catch(() => {});
-  };
-
-  const isDark = mode === "system" ? systemScheme === "dark" : mode === "dark";
-
-  const toggleTheme = () => setMode(isDark ? "light" : "dark");
-
-  const colors = {
-    bg: isDark ? "#0F172A" : "#F7F8FC",
-    card: isDark ? "#1E293B" : "#FFFFFF",
-    elevated: isDark ? "#283548" : "#EEF0F8",
-    border: isDark ? "#3B4A62" : "#E5E7EB",
-    text: isDark ? "#F8FAFC" : "#111827",
-    muted: isDark ? "#A8B3C5" : "#64748B",
-    primary: "#6C63FF",
-    secondary: "#00C2A8",
-    danger: "#EF4444",
-    warning: "#F59E0B",
-  };
-
-  return (
-    <ThemeContext.Provider value={{ mode, isDark, setMode, toggleTheme, colors }}>
-      {children}
-    </ThemeContext.Provider>
-  );
+  return <ThemeContext.Provider value={FIXED_THEME}>{children}</ThemeContext.Provider>;
 }
 
 export function useTheme(): ThemeContextValue {
-  const ctx = useContext(ThemeContext);
-  if (!ctx) throw new Error("useTheme must be used inside ThemeProvider");
-  return ctx;
+  return useContext(ThemeContext);
 }

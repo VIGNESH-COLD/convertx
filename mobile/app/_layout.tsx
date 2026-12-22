@@ -7,25 +7,46 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { AuthProvider } from "@/context/AuthContext";
 import { ConversionProvider } from "@/context/ConversionContext";
-import { ThemeProvider, useTheme } from "@/context/ThemeContext";
+import { ThemeProvider } from "@/context/ThemeContext";
+import { GLASS } from "@/theme/glass";
 
 function RootNavigator() {
-  const { isDark, colors } = useTheme();
   return (
     <>
-      <StatusBar style={isDark ? "light" : "dark"} />
+      <StatusBar style="dark" backgroundColor="transparent" translucent />
       <Stack
         screenOptions={{
-          headerStyle: { backgroundColor: colors.card },
-          headerTintColor: colors.text,
+          headerStyle: { backgroundColor: GLASS.ivory },
+          headerTintColor: GLASS.text,
+          headerTitleStyle: { fontWeight: "700", fontSize: 17, color: GLASS.text },
           headerShadowVisible: false,
-          contentStyle: { backgroundColor: colors.bg },
+          headerTransparent: true,
+          contentStyle: { backgroundColor: GLASS.ivory },
+          animation: "fade_from_bottom",
         }}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="configure" options={{ title: "Configure Conversion", presentation: "card" }} />
-        <Stack.Screen name="progress" options={{ title: "Converting...", headerBackVisible: false }} />
-        <Stack.Screen name="result" options={{ title: "Conversion Result", headerBackVisible: false }} />
+        <Stack.Screen
+          name="configure"
+          options={{
+            title: "Configure",
+            presentation: "card",
+          }}
+        />
+        <Stack.Screen
+          name="progress"
+          options={{
+            title: "Processing",
+            headerBackVisible: false,
+          }}
+        />
+        <Stack.Screen
+          name="result"
+          options={{
+            title: "Complete",
+            headerBackVisible: false,
+          }}
+        />
       </Stack>
     </>
   );

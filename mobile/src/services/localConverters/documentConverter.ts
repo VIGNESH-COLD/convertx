@@ -37,22 +37,23 @@ function wrapStyledHtml(bodyHtml: string, title: string): string {
   <style>
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      color: #111827;
+      color: #242521;
       line-height: 1.65;
       max-width: 780px;
       margin: 28px auto;
       padding: 0 20px;
       font-size: 14px;
+      background: #FAF9F5;
     }
-    h1, h2, h3 { color: #111827; margin-top: 1.2em; }
-    h1 { border-bottom: 2px solid #6C63FF; padding-bottom: 6px; }
-    pre { background: #111827; color: #f9fafb; padding: 14px; border-radius: 10px; overflow-x: auto; }
-    code { background: #f3f4f6; padding: 2px 5px; border-radius: 4px; font-family: monospace; }
+    h1, h2, h3 { color: #242521; margin-top: 1.2em; }
+    h1 { border-bottom: 2px solid #16865B; padding-bottom: 6px; }
+    pre { background: #242521; color: #FAF9F5; padding: 14px; border-radius: 10px; overflow-x: auto; }
+    code { background: #EDEAE1; padding: 2px 5px; border-radius: 4px; font-family: monospace; }
     pre code { background: transparent; padding: 0; color: inherit; }
-    blockquote { border-left: 4px solid #6C63FF; margin: 12px 0; padding: 6px 14px; background: #f7f8fc; color: #374151; }
+    blockquote { border-left: 4px solid #16865B; margin: 12px 0; padding: 6px 14px; background: #F5F3ED; color: #4A4B44; }
     table { border-collapse: collapse; width: 100%; margin: 14px 0; }
-    th, td { border: 1px solid #d1d5db; padding: 8px; text-align: left; }
-    th { background: #6C63FF; color: #ffffff; }
+    th, td { border: 1px solid #DDD8CC; padding: 8px; text-align: left; }
+    th { background: #16865B; color: #FFFFFF; }
   </style>
 </head>
 <body>${bodyHtml}</body>

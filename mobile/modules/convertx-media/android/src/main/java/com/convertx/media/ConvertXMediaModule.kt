@@ -210,7 +210,7 @@ class ConvertXMediaModule : Module() {
     val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     bgPaint.shader = LinearGradient(
       0f, 0f, width.toFloat(), height.toFloat(),
-      intArrayOf(Color.parseColor("#111827"), Color.parseColor("#1F234A"), Color.parseColor("#141A2A")),
+      intArrayOf(Color.parseColor("#242521"), Color.parseColor("#1D3329"), Color.parseColor("#2D2A23")),
       null,
       Shader.TileMode.CLAMP
     )
@@ -219,11 +219,11 @@ class ConvertXMediaModule : Module() {
     val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
       style = Paint.Style.STROKE
       strokeWidth = 4f
-      color = Color.parseColor("#6C63FF")
+      color = Color.parseColor("#16865B")
     }
     canvas.drawCircle(width / 2f, height / 2f, 220f, ringPaint)
 
-    ringPaint.color = Color.parseColor("#00C2A8")
+    ringPaint.color = Color.parseColor("#F28C45")
     ringPaint.strokeWidth = 3f
     canvas.drawCircle(width / 2f, height / 2f, 170f, ringPaint)
 
@@ -236,9 +236,9 @@ class ConvertXMediaModule : Module() {
     for (i in 0 until barCount) {
       val amp = (28 + 115 * abs(sin(i * 0.42)) * (0.55 + 0.45 * cos(i * 0.17))).toFloat()
       val t = i.toFloat() / (barCount - 1)
-      val r = (108 + (0 - 108) * t).toInt()
-      val g = (99 + (194 - 99) * t).toInt()
-      val b = (255 + (168 - 255) * t).toInt()
+      val r = (22 + (242 - 22) * t).toInt()
+      val g = (134 + (140 - 134) * t).toInt()
+      val b = (91 + (69 - 91) * t).toInt()
       barPaint.color = Color.rgb(r, g, b)
       val x0 = startX + i * (barWidth + gap)
       canvas.drawRoundRect(RectF(x0, centerY - amp, x0 + barWidth, centerY + amp), 7f, 7f, barPaint)
@@ -246,7 +246,7 @@ class ConvertXMediaModule : Module() {
 
     val safeTitle = if (title.length > 44) title.take(41) + "..." else title
     val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = Color.parseColor("#F7F8FC")
+      color = Color.parseColor("#FAF9F5")
       textSize = 40f
       textAlign = Paint.Align.CENTER
       isFakeBoldText = true
@@ -254,7 +254,7 @@ class ConvertXMediaModule : Module() {
     canvas.drawText(safeTitle, width / 2f, height - 120f, textPaint)
 
     val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = Color.parseColor("#A5B4FC")
+      color = Color.parseColor("#A8D5BA")
       textSize = 24f
       textAlign = Paint.Align.CENTER
     }

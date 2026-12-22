@@ -1,24 +1,33 @@
 import { Feather } from "@expo/vector-icons";
+import { BlurView } from "expo-blur";
 import * as DocumentPicker from "expo-document-picker";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   Modal,
   Platform,
   ScrollView,
+  StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
+  ViewStyle,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { GlassBackdrop } from "@/components/GlassBackdrop";
+import {
+  GlassButton,
+  GlassCard,
+  GlassChip,
+  GlassInput,
+  GlassPressableTile,
+} from "@/components/GlassUI";
 import { useConversion } from "@/context/ConversionContext";
-import { useTheme } from "@/context/ThemeContext";
 import { runSpecialTool, uploadFile } from "@/services/api";
 import { runLocalToolJob } from "@/services/localConverters";
+import { GLASS, GLASS_SHADOW } from "@/theme/glass";
 import { SpecialTool } from "@/types/api";
 import {
   downloadAiModel,
@@ -29,7 +38,6 @@ import {
 
 export default function ToolsScreen() {
   const router = useRouter();
-  const { colors } = useTheme();
   const { engineMode, capabilities, setActiveJob, refreshHistory } = useConversion();
 
   const [selectedTool, setSelectedTool] = useState<SpecialTool | null>(null);
@@ -165,314 +173,271 @@ export default function ToolsScreen() {
       : pickedFiles.length > 0;
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={["top"]}>
-      <ScrollView contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: 40 }}>
-        <View style={{ gap: 4 }}>
-          <Text style={{ fontSize: 24, fontWeight: "800", color: colors.text }}>Utility Tools</Text>
-          <Text style={{ fontSize: 13, color: colors.muted }}>
-            {engineMode === "local"
-              ? "PDF suite, AI background cutout, Media3 video compression, ZIP/7Z/TAR/RAR4 & QR SVG"
-              : "Full cloud PDF suite, archive packer, QR generator & media compressors"}
-          </Text>
-        </View>
+    <GlassBackdrop>
+      <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
+        <ScrollView
+          contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 112, gap: 18 }}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={{ gap: 4 }}>
+            <Text style={{ fontSize: 26, fontWeight: "800", color: GLASS.text, letterSpacing: -0.5 }}>
+              Utility Tools
+            </Text>
+            <Text style={{ fontSize: 13, color: GLASS.textSecondary }}>
+              PDF suite, AI background cutout, archives, compression &amp; QR codes.
+            </Text>
+          </View>
 
-        <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 12 }}>
-          {tools.map((tool) => (
-            <TouchableOpacity
-              key={tool.id}
-              onPress={() => openTool(tool)}
-              style={{
-                width: "48.2%",
-                backgroundColor: colors.card,
-                borderRadius: 18,
-                borderWidth: 1,
-                borderColor: colors.border,
-                padding: 15,
-                gap: 10,
-              }}
-            >
-              <View
-                style={{
-                  width: 40,
-                  height: 40,
-                  borderRadius: 12,
-                  backgroundColor: `${colors.primary}18`,
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <Feather name={(tool.icon as keyof typeof Feather.glyphMap) || "tool"} size={19} color={colors.primary} />
-              </View>
-              <View style={{ gap: 3 }}>
-                <Text style={{ color: colors.text, fontWeight: "700", fontSize: 14 }}>{tool.title}</Text>
-                <Text style={{ color: colors.muted, fontSize: 11, lineHeight: 15 }} numberOfLines={2}>
-                  {tool.description}
-                </Text>
-              </View>
-            </TouchableOpacity>
-          ))}
-        </View>
-      </ScrollView>
-
-      {/* Tool Action Modal */}
-      <Modal visible={Boolean(selectedTool)} transparent animationType="slide" onRequestClose={() => setSelectedTool(null)}>
-        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "flex-end" }}>
-          <View
-            style={{
-              backgroundColor: colors.card,
-              borderTopLeftRadius: 24,
-              borderTopRightRadius: 24,
-              padding: 22,
-              gap: 14,
-            }}
-          >
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-              <Text style={{ fontSize: 19, fontWeight: "800", color: colors.text }}>{selectedTool?.title}</Text>
-              <TouchableOpacity onPress={() => setSelectedTool(null)}>
-                <Feather name="x" size={22} color={colors.muted} />
-              </TouchableOpacity>
-            </View>
-            <Text style={{ fontSize: 13, color: colors.muted }}>{selectedTool?.description}</Text>
-
-            {selectedTool?.id === "remove_bg" && engineMode === "local" ? (
-              <View
-                style={{
-                  backgroundColor: colors.elevated,
-                  borderRadius: 14,
-                  padding: 12,
-                  gap: 8,
-                }}
-              >
-                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-                  <Text style={{ color: colors.text, fontWeight: "700", fontSize: 13 }}>
-                    U2-Netp Model (4.6 MB)
-                  </Text>
-                  <Text style={{ color: aiReady ? "#00C2A8" : "#F59E0B", fontWeight: "700", fontSize: 11 }}>
-                    {aiReady ? "Ready offline" : "Not downloaded"}
-                  </Text>
-                </View>
-                {aiProgressText ? (
-                  <Text style={{ color: colors.muted, fontSize: 11 }}>{aiProgressText}</Text>
-                ) : null}
-                {!aiReady ? (
-                  <TouchableOpacity
-                    onPress={handleDownloadAiModel}
-                    disabled={aiDownloading || !isAiModuleAvailable}
-                    style={{
-                      backgroundColor: aiDownloading || !isAiModuleAvailable ? colors.border : "#00C2A8",
-                      borderRadius: 10,
-                      paddingVertical: 10,
-                      alignItems: "center",
-                    }}
-                  >
-                    {aiDownloading ? (
-                      <ActivityIndicator color="#FFF" size="small" />
-                    ) : (
-                      <Text style={{ color: "#FFF", fontWeight: "700", fontSize: 13 }}>
-                        {isAiModuleAvailable ? "Download AI Model (4.6 MB)" : "Requires Android APK"}
-                      </Text>
-                    )}
-                  </TouchableOpacity>
-                ) : null}
-              </View>
-            ) : null}
-
-            {selectedTool && !needsTextOnly(selectedTool.id) ? (
-              <TouchableOpacity
-                onPress={handlePickToolFiles}
-                disabled={busy}
-                style={{
-                  borderWidth: 1.5,
-                  borderStyle: "dashed",
-                  borderColor: colors.primary,
-                  borderRadius: 14,
-                  padding: 16,
-                  alignItems: "center",
-                  gap: 6,
-                }}
-              >
-                <Feather name="upload" size={20} color={colors.primary} />
-                <Text style={{ color: colors.text, fontWeight: "600", fontSize: 13 }}>
-                  {pickedFiles.length > 0
-                    ? `${pickedFiles.length} file(s) selected — tap to add more`
-                    : selectedTool.multiple
-                      ? "Select multiple files"
-                      : "Select file"}
-                </Text>
-                {pickedFiles.length > 0 ? (
-                  <Text style={{ color: colors.muted, fontSize: 11 }} numberOfLines={2}>
-                    {pickedFiles.map((f) => f.name).join(", ")}
-                  </Text>
-                ) : null}
-              </TouchableOpacity>
-            ) : null}
-
-            {selectedTool?.id === "qr_generate" ? (
-              <TextInput
-                value={textInput}
-                onChangeText={setTextInput}
-                placeholder="Enter URL or text to encode..."
-                placeholderTextColor={colors.muted}
-                style={{
-                  backgroundColor: colors.elevated,
-                  borderRadius: 12,
-                  padding: 12,
-                  color: colors.text,
-                  fontSize: 14,
-                }}
-              />
-            ) : null}
-
-            {selectedTool?.id === "text_to_pdf" ? (
-              <TextInput
-                value={textInput}
-                onChangeText={setTextInput}
-                multiline
-                numberOfLines={6}
-                textAlignVertical="top"
-                placeholder={"# My Notes\n\nWrite Markdown or plain text here..."}
-                placeholderTextColor={colors.muted}
-                style={{
-                  backgroundColor: colors.elevated,
-                  borderRadius: 12,
-                  padding: 12,
-                  color: colors.text,
-                  fontSize: 13,
-                  minHeight: 120,
-                }}
-              />
-            ) : null}
-
-            {selectedTool?.id === "image_compress" ? (
-              <TextInput
-                value={textInput}
-                onChangeText={setTextInput}
-                keyboardType="numeric"
-                placeholder="Quality 15 – 100 (default 60)"
-                placeholderTextColor={colors.muted}
-                style={{
-                  backgroundColor: colors.elevated,
-                  borderRadius: 12,
-                  padding: 12,
-                  color: colors.text,
-                  fontSize: 14,
-                }}
-              />
-            ) : null}
-
-            {selectedTool?.id === "archive_create" ? (
-              <>
-                <TextInput
-                  value={textInput}
-                  onChangeText={setTextInput}
-                  placeholder="Archive name (e.g. my_files)"
-                  placeholderTextColor={colors.muted}
-                  style={{
-                    backgroundColor: colors.elevated,
-                    borderRadius: 12,
-                    padding: 12,
-                    color: colors.text,
-                    fontSize: 14,
-                  }}
-                />
-                <View style={{ flexDirection: "row", gap: 8 }}>
-                  {["zip", "7z", "tar.gz"].map((fmt) => (
-                    <TouchableOpacity
-                      key={fmt}
-                      onPress={() => setExtraOption(fmt)}
+          <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 12 }}>
+            {tools.map((tool, idx) => {
+              const isPeach = idx % 2 === 1;
+              return (
+                <GlassPressableTile
+                  key={tool.id}
+                  tier="card"
+                  radius={GLASS.radiusLg}
+                  padding={15}
+                  style={{ width: "48.2%" }}
+                  onPress={() => openTool(tool)}
+                >
+                  <View style={{ gap: 10 }}>
+                    <View
                       style={{
-                        flex: 1,
-                        paddingVertical: 10,
-                        borderRadius: 10,
-                        backgroundColor: extraOption === fmt ? colors.primary : colors.elevated,
+                        width: 42,
+                        height: 42,
+                        borderRadius: 14,
+                        backgroundColor: isPeach ? GLASS.peachMist : GLASS.emeraldMist,
+                        borderWidth: 1,
+                        borderColor: isPeach ? GLASS.peachBorder : GLASS.emeraldBorder,
                         alignItems: "center",
+                        justifyContent: "center",
                       }}
                     >
-                      <Text style={{ color: extraOption === fmt ? "#FFF" : colors.text, fontWeight: "700" }}>
-                        {fmt.toUpperCase()}
+                      <Feather
+                        name={(tool.icon as keyof typeof Feather.glyphMap) || "tool"}
+                        size={19}
+                        color={isPeach ? GLASS.orangeDeep : GLASS.emerald}
+                      />
+                    </View>
+                    <View style={{ gap: 3 }}>
+                      <Text style={{ color: GLASS.text, fontWeight: "800", fontSize: 14 }}>{tool.title}</Text>
+                      <Text style={{ color: GLASS.textSecondary, fontSize: 11, lineHeight: 15 }} numberOfLines={2}>
+                        {tool.description}
                       </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </>
-            ) : null}
+                    </View>
+                  </View>
+                </GlassPressableTile>
+              );
+            })}
+          </View>
+        </ScrollView>
 
-            {selectedTool?.id === "pdf_protect" || selectedTool?.id === "pdf_unlock" ? (
-              <TextInput
-                value={textInput}
-                onChangeText={setTextInput}
-                secureTextEntry
-                placeholder={selectedTool.id === "pdf_protect" ? "Enter new PDF password" : "Enter current PDF password"}
-                placeholderTextColor={colors.muted}
-                style={{
-                  backgroundColor: colors.elevated,
-                  borderRadius: 12,
-                  padding: 12,
-                  color: colors.text,
-                  fontSize: 14,
-                }}
-              />
-            ) : null}
-
-            {selectedTool?.id === "pdf_to_images" ? (
-              <View style={{ flexDirection: "row", gap: 8 }}>
-                {["png", "jpg"].map((fmt) => (
+        {/* Frosted Glass Bottom Sheet Modal */}
+        <Modal
+          visible={Boolean(selectedTool)}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setSelectedTool(null)}
+        >
+          <View style={{ flex: 1, backgroundColor: "rgba(36, 37, 33, 0.28)", justifyContent: "flex-end" }}>
+            <View
+              style={[
+                GLASS_SHADOW.float,
+                {
+                  borderTopLeftRadius: GLASS.radiusXl,
+                  borderTopRightRadius: GLASS.radiusXl,
+                  overflow: "hidden",
+                  borderTopWidth: 1,
+                  borderLeftWidth: 1,
+                  borderRightWidth: 1,
+                  borderColor: GLASS.borderStrong,
+                  backgroundColor: GLASS.surfaceModal,
+                },
+                Platform.OS === "web"
+                  ? ({
+                      backdropFilter: "blur(26px) saturate(150%)",
+                      WebkitBackdropFilter: "blur(26px) saturate(150%)",
+                    } as ViewStyle)
+                  : undefined,
+              ]}
+            >
+              {Platform.OS !== "web" ? (
+                <BlurView
+                  intensity={34}
+                  tint="light"
+                  style={StyleSheet.absoluteFill}
+                  experimentalBlurMethod={Platform.OS === "android" ? "none" : undefined}
+                />
+              ) : null}
+              <View style={{ padding: 22, paddingBottom: 32, gap: 14 }}>
+                <View style={{ alignSelf: "center", width: 42, height: 4, borderRadius: 2, backgroundColor: "rgba(36,37,33,0.18)" }} />
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                  <Text style={{ fontSize: 20, fontWeight: "800", color: GLASS.text }}>{selectedTool?.title}</Text>
                   <TouchableOpacity
-                    key={fmt}
-                    onPress={() => setExtraOption(fmt)}
+                    onPress={() => setSelectedTool(null)}
                     style={{
-                      flex: 1,
-                      paddingVertical: 10,
-                      borderRadius: 10,
-                      backgroundColor: extraOption === fmt ? colors.primary : colors.elevated,
+                      width: 34,
+                      height: 34,
+                      borderRadius: 17,
+                      backgroundColor: GLASS.surfaceElevated,
                       alignItems: "center",
+                      justifyContent: "center",
                     }}
                   >
-                    <Text style={{ color: extraOption === fmt ? "#FFF" : colors.text, fontWeight: "700" }}>
-                      {fmt.toUpperCase()}
-                    </Text>
+                    <Feather name="x" size={18} color={GLASS.textSecondary} />
                   </TouchableOpacity>
-                ))}
+                </View>
+                <Text style={{ fontSize: 13, color: GLASS.textSecondary }}>{selectedTool?.description}</Text>
+
+                {selectedTool?.id === "remove_bg" && engineMode === "local" ? (
+                  <GlassCard tier={aiReady ? "emerald" : "peach"} radius={GLASS.radiusMd} padding={13}>
+                    <View style={{ gap: 8 }}>
+                      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                        <Text style={{ color: GLASS.text, fontWeight: "700", fontSize: 13 }}>
+                          U2-Netp Model (4.6 MB)
+                        </Text>
+                        <Text style={{ color: aiReady ? GLASS.emeraldDeep : GLASS.orangeDeep, fontWeight: "800", fontSize: 11 }}>
+                          {aiReady ? "Ready offline" : "Not downloaded"}
+                        </Text>
+                      </View>
+                      {aiProgressText ? (
+                        <Text style={{ color: GLASS.textSecondary, fontSize: 11 }}>{aiProgressText}</Text>
+                      ) : null}
+                      {!aiReady ? (
+                        <GlassButton
+                          label={isAiModuleAvailable ? "Download AI Model (4.6 MB)" : "Requires Android APK"}
+                          icon="download"
+                          variant="peach"
+                          compact
+                          loading={aiDownloading}
+                          disabled={!isAiModuleAvailable}
+                          onPress={handleDownloadAiModel}
+                        />
+                      ) : null}
+                    </View>
+                  </GlassCard>
+                ) : null}
+
+                {selectedTool && !needsTextOnly(selectedTool.id) ? (
+                  <TouchableOpacity onPress={handlePickToolFiles} disabled={busy} activeOpacity={0.85}>
+                    <GlassCard tier={pickedFiles.length > 0 ? "emerald" : "subtle"} radius={GLASS.radiusMd} padding={16}>
+                      <View style={{ alignItems: "center", gap: 6 }}>
+                        <Feather name="upload" size={20} color={GLASS.emerald} />
+                        <Text style={{ color: GLASS.text, fontWeight: "700", fontSize: 13 }}>
+                          {pickedFiles.length > 0
+                            ? `${pickedFiles.length} file(s) selected — tap to add more`
+                            : selectedTool.multiple
+                              ? "Select multiple files"
+                              : "Select file"}
+                        </Text>
+                        {pickedFiles.length > 0 ? (
+                          <Text style={{ color: GLASS.textSecondary, fontSize: 11 }} numberOfLines={2}>
+                            {pickedFiles.map((f) => f.name).join(", ")}
+                          </Text>
+                        ) : null}
+                      </View>
+                    </GlassCard>
+                  </TouchableOpacity>
+                ) : null}
+
+                {selectedTool?.id === "qr_generate" ? (
+                  <GlassInput
+                    icon="link"
+                    value={textInput}
+                    onChangeText={setTextInput}
+                    placeholder="Enter URL or text to encode..."
+                  />
+                ) : null}
+
+                {selectedTool?.id === "text_to_pdf" ? (
+                  <GlassInput
+                    value={textInput}
+                    onChangeText={setTextInput}
+                    multiline
+                    numberOfLines={5}
+                    textAlignVertical="top"
+                    placeholder={"# My Notes\n\nWrite Markdown or plain text here..."}
+                  />
+                ) : null}
+
+                {selectedTool?.id === "image_compress" ? (
+                  <GlassInput
+                    icon="sliders"
+                    value={textInput}
+                    onChangeText={setTextInput}
+                    keyboardType="numeric"
+                    placeholder="Quality 15 – 100 (default 60)"
+                  />
+                ) : null}
+
+                {selectedTool?.id === "archive_create" ? (
+                  <>
+                    <GlassInput
+                      icon="archive"
+                      value={textInput}
+                      onChangeText={setTextInput}
+                      placeholder="Archive name (e.g. my_files)"
+                    />
+                    <View style={{ flexDirection: "row", gap: 8 }}>
+                      {["zip", "7z", "tar.gz"].map((fmt) => (
+                        <GlassChip
+                          key={fmt}
+                          label={fmt.toUpperCase()}
+                          active={extraOption === fmt}
+                          onPress={() => setExtraOption(fmt)}
+                          style={{ flex: 1, justifyContent: "center" }}
+                        />
+                      ))}
+                    </View>
+                  </>
+                ) : null}
+
+                {selectedTool?.id === "pdf_protect" || selectedTool?.id === "pdf_unlock" ? (
+                  <GlassInput
+                    icon="lock"
+                    value={textInput}
+                    onChangeText={setTextInput}
+                    secureTextEntry
+                    placeholder={selectedTool.id === "pdf_protect" ? "Enter new PDF password" : "Enter current PDF password"}
+                  />
+                ) : null}
+
+                {selectedTool?.id === "pdf_to_images" ? (
+                  <View style={{ flexDirection: "row", gap: 8 }}>
+                    {["png", "jpg"].map((fmt) => (
+                      <GlassChip
+                        key={fmt}
+                        label={fmt.toUpperCase()}
+                        active={extraOption === fmt}
+                        onPress={() => setExtraOption(fmt)}
+                        style={{ flex: 1, justifyContent: "center" }}
+                      />
+                    ))}
+                  </View>
+                ) : null}
+
+                {selectedTool?.id === "pdf_split" ? (
+                  <GlassInput
+                    icon="scissors"
+                    value={textInput}
+                    onChangeText={setTextInput}
+                    placeholder="Page range (e.g. 1-3, 5)"
+                  />
+                ) : null}
+
+                <GlassButton
+                  label="Run Tool"
+                  icon="play"
+                  variant="primary"
+                  loading={busy}
+                  disabled={!canRun}
+                  onPress={handleRunTool}
+                />
               </View>
-            ) : null}
-
-            {selectedTool?.id === "pdf_split" ? (
-              <TextInput
-                value={textInput}
-                onChangeText={setTextInput}
-                placeholder="Page range (e.g. 1-3, 5)"
-                placeholderTextColor={colors.muted}
-                style={{
-                  backgroundColor: colors.elevated,
-                  borderRadius: 12,
-                  padding: 12,
-                  color: colors.text,
-                  fontSize: 14,
-                }}
-              />
-            ) : null}
-
-            <TouchableOpacity
-              onPress={handleRunTool}
-              disabled={busy || !canRun}
-              style={{
-                backgroundColor: busy || !canRun ? colors.elevated : colors.primary,
-                borderRadius: 14,
-                paddingVertical: 14,
-                alignItems: "center",
-              }}
-            >
-              {busy ? (
-                <ActivityIndicator color="#FFFFFF" />
-              ) : (
-                <Text style={{ color: canRun ? "#FFFFFF" : colors.muted, fontSize: 15, fontWeight: "700" }}>
-                  Run Tool
-                </Text>
-              )}
-            </TouchableOpacity>
+            </View>
           </View>
-        </View>
-      </Modal>
-    </SafeAreaView>
+        </Modal>
+      </SafeAreaView>
+    </GlassBackdrop>
   );
 }

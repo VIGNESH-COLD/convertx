@@ -48,12 +48,12 @@ function rowsToStyledHtml(rows: unknown[][], title: string): string {
   const body = capped.slice(1);
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>
 <style>
-  body { font-family: -apple-system, system-ui, sans-serif; color: #111827; padding: 20px; font-size: 12px; }
-  h2 { margin: 0 0 12px 0; color: #6C63FF; }
+  body { font-family: -apple-system, system-ui, sans-serif; color: #242521; padding: 20px; font-size: 12px; background: #FAF9F5; }
+  h2 { margin: 0 0 12px 0; color: #16865B; }
   table { border-collapse: collapse; width: 100%; }
-  th, td { border: 1px solid #d1d5db; padding: 6px 8px; text-align: left; word-break: break-word; }
-  th { background: #6C63FF; color: #ffffff; font-weight: 700; }
-  tr:nth-child(even) td { background: #f7f8fc; }
+  th, td { border: 1px solid #DDD8CC; padding: 6px 8px; text-align: left; word-break: break-word; }
+  th { background: #16865B; color: #FFFFFF; font-weight: 700; }
+  tr:nth-child(even) td { background: #F5F3ED; }
 </style></head><body><h2>${escapeHtml(title)}</h2><table><thead><tr>
 ${header.map((h) => `<th>${escapeHtml(String(h ?? ""))}</th>`).join("")}
 </tr></thead><tbody>

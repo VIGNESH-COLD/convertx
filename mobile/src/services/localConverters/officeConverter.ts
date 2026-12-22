@@ -46,13 +46,13 @@ function stripHtmlTags(html: string): string {
 function wrapOfficeHtml(bodyHtml: string, title: string): string {
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>
 <style>
-  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #111827; line-height: 1.6; max-width: 780px; margin: 28px auto; padding: 0 20px; font-size: 14px; }
-  h1, h2, h3 { color: #111827; margin-top: 1.2em; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #242521; background: #FAF9F5; line-height: 1.6; max-width: 780px; margin: 28px auto; padding: 0 20px; font-size: 14px; }
+  h1, h2, h3 { color: #242521; margin-top: 1.2em; }
   table { border-collapse: collapse; width: 100%; margin: 12px 0; }
-  th, td { border: 1px solid #d1d5db; padding: 6px 8px; text-align: left; }
-  th { background: #6C63FF; color: #ffffff; }
+  th, td { border: 1px solid #DDD8CC; padding: 6px 8px; text-align: left; }
+  th { background: #16865B; color: #FFFFFF; }
   img { max-width: 100%; height: auto; }
-  hr { border: none; border-top: 1px solid #e5e7eb; margin: 24px 0; }
+  hr { border: none; border-top: 1px solid #E2DDD0; margin: 24px 0; }
 </style></head><body>${bodyHtml}</body></html>`;
 }
 
