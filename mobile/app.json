@@ -7,9 +7,11 @@
     "scheme": "convertx",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
+    "icon": "./assets/icon.png",
     "splash": {
+      "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#111827"
+      "backgroundColor": "#141A2A"
     },
     "ios": {
       "supportsTablet": true,
@@ -22,7 +24,8 @@
     "android": {
       "package": "com.convertx.app",
       "adaptiveIcon": {
-        "backgroundColor": "#6C63FF"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#141A2A"
       },
       "permissions": [
         "READ_EXTERNAL_STORAGE",
@@ -31,7 +34,8 @@
     },
     "web": {
       "bundler": "metro",
-      "output": "single"
+      "output": "single",
+      "favicon": "./assets/logo.png"
     },
     "plugins": [
       "expo-router",
