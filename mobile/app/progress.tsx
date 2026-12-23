@@ -6,13 +6,15 @@ import { Text, View } from "react-native";
 import { FormatBadge, ProgressRing } from "@/components/Brand";
 import { AppButton, Card } from "@/components/UI";
 import { useConversion } from "@/context/ConversionContext";
+import { useTheme } from "@/context/ThemeContext";
 import { cancelJob, getJobStatus } from "@/services/api";
 import { subscribeJobProgress } from "@/services/ws";
-import { COLORS, FONT, SPACE } from "@/theme/design";
+import { FONT, SPACE } from "@/theme/design";
 import { formatEta } from "@/utils/format";
 
 export default function ProgressScreen() {
   const router = useRouter();
+  const { colors } = useTheme();
   const { activeJob, setActiveJob, refreshHistory } = useConversion();
 
   const [progress, setProgress] = useState(activeJob?.progress ?? 0);
@@ -77,8 +79,8 @@ export default function ProgressScreen() {
     <View
       style={{
         flex: 1,
-        backgroundColor: COLORS.bg,
-        paddingHorizontal: SPACE.screenX,
+        backgroundColor: colors.bg,
+        paddingHorizontal: SPACE.pageX,
         paddingBottom: 32,
         justifyContent: "center",
         alignItems: "center",
@@ -92,50 +94,40 @@ export default function ProgressScreen() {
 
       <Card padding={18} style={{ width: "100%", alignItems: "center", gap: 12 }}>
         <Text
-          style={{ fontFamily: FONT.bold, fontSize: 16, color: COLORS.text, textAlign: "center" }}
+          style={{ fontFamily: FONT.extrabold, fontSize: 16, color: colors.text, textAlign: "center" }}
           numberOfLines={2}
         >
           {activeJob.source_filename}
         </Text>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <FormatBadge format={activeJob.source_format} size="md" />
-          <Feather name="arrow-right" size={14} color={COLORS.primary} />
+          <Feather name="arrow-right" size={14} color={colors.acc} />
           <FormatBadge format={activeJob.target_format} size="md" />
         </View>
-        <Card
-          variant={status === "failed" ? "danger" : "soft"}
-          padding={12}
-          style={{ width: "100%", alignItems: "center", gap: 3 }}
-        >
+        <Card variant="soft" padding={12} style={{ width: "100%", alignItems: "center", gap: 3 }}>
           <Text
             style={{
               fontFamily: FONT.semibold,
-              color: status === "failed" ? COLORS.danger : COLORS.primary,
+              color: colors.acc,
               fontSize: 13,
               textAlign: "center",
             }}
           >
             {errorMsg || message}
           </Text>
-          {status === "processing" ? (
-            <Text style={{ fontFamily: FONT.regular, color: COLORS.muted, fontSize: 12 }}>
-              Live conversion progress
-            </Text>
-          ) : null}
         </Card>
       </Card>
 
       {status === "failed" || status === "cancelled" ? (
         <AppButton
           label="Try another file"
-          variant="primary"
           onPress={() => router.replace("/(tabs)/convert")}
           style={{ width: "100%" }}
         />
       ) : (
         <AppButton
           label="Cancel conversion"
-          variant="danger"
+          variant="chip"
           onPress={handleCancel}
           style={{ width: "100%" }}
         />

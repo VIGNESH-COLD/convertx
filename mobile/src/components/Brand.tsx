@@ -8,20 +8,21 @@ import Animated, {
 } from "react-native-reanimated";
 import Svg, { Circle } from "react-native-svg";
 
-import { COLORS, FONT } from "@/theme/design";
+import { useTheme } from "@/context/ThemeContext";
+import { FONT } from "@/theme/design";
 import { getFormatBadgeLabel } from "@/utils/format";
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 export function ConvertXLogo() {
+  const { colors } = useTheme();
   return (
     <Text
       style={{
-        fontFamily: FONT.bold,
-        fontSize: 26,
-        lineHeight: 32,
-        letterSpacing: -0.5,
-        color: COLORS.text,
+        fontFamily: FONT.extrabold,
+        fontSize: 28,
+        lineHeight: 34,
+        color: colors.text,
       }}
     >
       ConvertX
@@ -37,14 +38,15 @@ export function FormatBadge({
   category?: string;
   size?: "sm" | "md" | "lg";
 }) {
+  const { colors } = useTheme();
   const padH = size === "sm" ? 8 : size === "lg" ? 13 : 10;
   const padV = size === "sm" ? 3 : size === "lg" ? 6 : 4;
-  const fontSize = size === "sm" ? 10 : size === "lg" ? 13 : 11;
+  const fontSize = size === "sm" ? 11 : size === "lg" ? 13 : 12;
 
   return (
     <View
       style={{
-        backgroundColor: COLORS.soft,
+        backgroundColor: colors.soft,
         paddingHorizontal: padH,
         paddingVertical: padV,
         borderRadius: 8,
@@ -52,10 +54,9 @@ export function FormatBadge({
     >
       <Text
         style={{
-          fontFamily: FONT.bold,
-          color: COLORS.primary,
+          fontFamily: FONT.semibold,
+          color: colors.acc,
           fontSize,
-          letterSpacing: 0.3,
         }}
       >
         {getFormatBadgeLabel(format)}
@@ -75,6 +76,7 @@ export function ProgressRing({
   strokeWidth?: number;
   label?: string;
 }) {
+  const { colors } = useTheme();
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const clamped = Math.max(0, Math.min(100, progress));
@@ -97,9 +99,9 @@ export function ProgressRing({
         width: size + 24,
         height: size + 24,
         borderRadius: (size + 24) / 2,
-        backgroundColor: COLORS.surface,
+        backgroundColor: colors.card,
         borderWidth: 1,
-        borderColor: COLORS.border,
+        borderColor: colors.line,
         alignItems: "center",
         justifyContent: "center",
       }}
@@ -110,7 +112,7 @@ export function ProgressRing({
             cx={size / 2}
             cy={size / 2}
             r={radius}
-            stroke={COLORS.soft}
+            stroke={colors.soft}
             strokeWidth={strokeWidth}
             fill="none"
           />
@@ -118,7 +120,7 @@ export function ProgressRing({
             cx={size / 2}
             cy={size / 2}
             r={radius}
-            stroke={COLORS.primary}
+            stroke={colors.acc}
             strokeWidth={strokeWidth}
             fill="none"
             strokeDasharray={`${circumference} ${circumference}`}
@@ -130,10 +132,9 @@ export function ProgressRing({
         <View style={{ position: "absolute", alignItems: "center", paddingHorizontal: 14 }}>
           <Text
             style={{
-              fontFamily: FONT.bold,
+              fontFamily: FONT.extrabold,
               fontSize: 38,
-              color: COLORS.text,
-              letterSpacing: -1,
+              color: colors.text,
             }}
           >
             {Math.round(clamped)}%
@@ -142,8 +143,8 @@ export function ProgressRing({
             <Text
               style={{
                 fontFamily: FONT.regular,
-                fontSize: 12,
-                color: COLORS.muted,
+                fontSize: 12.5,
+                color: colors.mute,
                 marginTop: 2,
               }}
               numberOfLines={1}

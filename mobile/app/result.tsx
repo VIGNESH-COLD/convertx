@@ -10,6 +10,7 @@ import {
   Platform,
   ScrollView,
   Text,
+  TouchableOpacity,
   View,
 } from "react-native";
 
@@ -17,12 +18,14 @@ import { FormatBadge } from "@/components/Brand";
 import { FilePreviewer } from "@/components/FilePreviewer";
 import { AppButton, Card } from "@/components/UI";
 import { useConversion } from "@/context/ConversionContext";
+import { useTheme } from "@/context/ThemeContext";
 import { resolveAbsoluteUrl } from "@/services/api";
-import { COLORS, FONT, SPACE } from "@/theme/design";
+import { FONT, SPACE } from "@/theme/design";
 import { formatBytes } from "@/utils/format";
 
 export default function ResultScreen() {
   const router = useRouter();
+  const { colors } = useTheme();
   const { activeJob, clearSelectedFiles, deleteJob } = useConversion();
   const [busyAction, setBusyAction] = useState<string | null>(null);
 
@@ -34,7 +37,7 @@ export default function ResultScreen() {
 
   if (!activeJob) {
     return (
-      <View style={{ flex: 1, backgroundColor: COLORS.bg, alignItems: "center", justifyContent: "center", padding: 24 }}>
+      <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: "center", justifyContent: "center", padding: 24 }}>
         <AppButton label="Back home" onPress={() => router.replace("/(tabs)")} />
       </View>
     );
@@ -117,44 +120,44 @@ export default function ResultScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScrollView
         contentContainerStyle={{
-          paddingHorizontal: SPACE.screenX,
+          paddingHorizontal: SPACE.pageX,
           paddingTop: 12,
           paddingBottom: 36,
           gap: SPACE.gap,
         }}
         showsVerticalScrollIndicator={false}
       >
-        <Card padding={20}>
+        <Card variant="soft" padding={22}>
           <View style={{ alignItems: "center", gap: 10 }}>
             <View
               style={{
-                width: 60,
-                height: 60,
-                borderRadius: 30,
-                backgroundColor: COLORS.soft,
+                width: 56,
+                height: 56,
+                borderRadius: 28,
+                backgroundColor: colors.card,
                 alignItems: "center",
                 justifyContent: "center",
               }}
             >
-              <Feather name="check-circle" size={32} color={COLORS.primary} />
+              <Feather name="check-circle" size={30} color={colors.acc} />
             </View>
-            <Text style={{ fontFamily: FONT.bold, fontSize: 22, color: COLORS.text }}>
+            <Text style={{ fontFamily: FONT.extrabold, fontSize: 22, color: colors.text }}>
               Conversion complete
             </Text>
             <Text
-              style={{ fontFamily: FONT.regular, fontSize: 12, color: COLORS.muted, textAlign: "center" }}
+              style={{ fontFamily: FONT.regular, fontSize: 12.5, color: colors.mute, textAlign: "center" }}
               numberOfLines={2}
             >
               {activeJob.output_filename || activeJob.source_filename}
             </Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 2 }}>
               <FormatBadge format={activeJob.source_format} size="sm" />
-              <Feather name="arrow-right" size={13} color={COLORS.primary} />
+              <Feather name="arrow-right" size={13} color={colors.acc} />
               <FormatBadge format={activeJob.target_format} size="sm" />
-              <Text style={{ fontFamily: FONT.regular, fontSize: 12, color: COLORS.muted }}>
+              <Text style={{ fontFamily: FONT.regular, fontSize: 12.5, color: colors.mute }}>
                 {formatBytes(activeJob.output_size_bytes)}
               </Text>
             </View>
@@ -163,15 +166,13 @@ export default function ResultScreen() {
 
         {activeJob.preview_url ? (
           <View style={{ gap: 8 }}>
-            <Text style={{ fontFamily: FONT.bold, fontSize: 15, color: COLORS.text }}>Output preview</Text>
+            <Text style={{ fontFamily: FONT.extrabold, fontSize: 15, color: colors.text }}>Output preview</Text>
             <FilePreviewer previewPath={activeJob.preview_url} format={activeJob.target_format} height={240} />
           </View>
         ) : null}
 
         <AppButton
           label="Download file"
-          icon="download"
-          variant="primary"
           loading={busyAction === "download"}
           disabled={Boolean(busyAction) && busyAction !== "download"}
           onPress={handleSaveOrOpen}
@@ -180,8 +181,7 @@ export default function ResultScreen() {
         <View style={{ flexDirection: "row", gap: 8 }}>
           <AppButton
             label="Share"
-            icon="share-2"
-            variant="soft"
+            variant="chip"
             loading={busyAction === "share"}
             disabled={Boolean(busyAction) && busyAction !== "share"}
             style={{ flex: 1 }}
@@ -189,8 +189,7 @@ export default function ResultScreen() {
           />
           <AppButton
             label="View history"
-            icon="clock"
-            variant="soft"
+            variant="chip"
             style={{ flex: 1 }}
             onPress={() => router.replace("/(tabs)/history")}
           />
@@ -198,17 +197,19 @@ export default function ResultScreen() {
 
         <AppButton
           label="Convert another"
-          variant="outline"
+          variant="chip"
           onPress={handleConvertAnother}
         />
 
-        <AppButton
-          label="Delete output file"
-          variant="danger"
-          loading={busyAction === "delete"}
-          disabled={Boolean(busyAction) && busyAction !== "delete"}
+        <TouchableOpacity
+          disabled={busyAction === "delete"}
           onPress={handleDeleteTemp}
-        />
+          style={{ minHeight: 44, alignItems: "center", justifyContent: "center" }}
+        >
+          <Text style={{ fontFamily: FONT.semibold, fontSize: 14, color: colors.bad }}>
+            {busyAction === "delete" ? "Deleting..." : "Delete output file"}
+          </Text>
+        </TouchableOpacity>
       </ScrollView>
     </View>
   );

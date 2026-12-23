@@ -1,23 +1,23 @@
-import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { Tabs } from "expo-router";
 import React from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Path } from "react-native-svg";
 
-import { COLORS, FONT } from "@/theme/design";
-
-const TAB_CONFIG: Record<string, { label: string; icon: keyof typeof Feather.glyphMap }> = {
-  index: { label: "Home", icon: "home" },
-  tools: { label: "Tools", icon: "grid" },
-  history: { label: "History", icon: "clock" },
-  settings: { label: "Settings", icon: "settings" },
-};
+import { useTheme } from "@/context/ThemeContext";
+import { FONT, RADIUS } from "@/theme/design";
 
 /**
- * Docked bottom navigation bar matching `.n` and `.on` from ConvertX_UI_redesign.html:
- * 68px height, white surface, 1px top border #DFE6E2, 3px top active bar #0F6B4A.
+ * Exact 4-tab SVG paths from ConvertX_redesign-project Main.dc.html
  */
+const TAB_CONFIG: Record<string, { label: string; path: string }> = {
+  index: { label: "Home", path: "M4 11l8-7 8 7v9H4z" },
+  tools: { label: "Tools", path: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" },
+  history: { label: "History", path: "M12 7v5l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0" },
+  settings: { label: "Settings", path: "M4 7h16M4 17h16M9 4v6M15 14v6" },
+};
+
 function ConvertXTabBar({
   state,
   navigation,
@@ -25,28 +25,29 @@ function ConvertXTabBar({
   state: { routes: Array<{ key: string; name: string }>; index: number };
   navigation: { emit: (e: any) => any; navigate: (name: string) => void };
 }) {
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const visibleRoutes = state.routes.filter((r) => Boolean(TAB_CONFIG[r.name]));
+  const currentRouteName = state.routes[state.index]?.name;
 
   return (
     <View
       style={{
-        backgroundColor: COLORS.surface,
+        backgroundColor: colors.card,
         borderTopWidth: 1,
-        borderTopColor: COLORS.border,
-        paddingBottom: insets.bottom,
+        borderTopColor: colors.line,
+        paddingHorizontal: 8,
+        paddingTop: 8,
+        paddingBottom: Math.max(8, insets.bottom),
       }}
     >
-      <View
-        style={{
-          height: 68,
-          flexDirection: "row",
-          alignItems: "stretch",
-        }}
-      >
+      <View style={{ flexDirection: "row", alignItems: "stretch" }}>
         {visibleRoutes.map((route) => {
           const conf = TAB_CONFIG[route.name];
-          const isFocused = state.routes[state.index]?.key === route.key;
+          const isFocused =
+            currentRouteName === route.name ||
+            (currentRouteName === "convert" && route.name === "index");
+
           const onPress = () => {
             if (Platform.OS !== "web") Haptics.selectionAsync().catch(() => {});
             const event = navigation.emit({
@@ -59,6 +60,8 @@ function ConvertXTabBar({
             }
           };
 
+          const fg = isFocused ? colors.acc : colors.mute;
+
           return (
             <Pressable
               key={route.key}
@@ -67,35 +70,30 @@ function ConvertXTabBar({
               accessibilityState={{ selected: isFocused }}
               style={{
                 flex: 1,
+                minHeight: 44,
                 alignItems: "center",
                 justifyContent: "center",
-                gap: 4,
+                gap: 3,
+                padding: 5,
+                borderRadius: RADIUS.navItem,
+                backgroundColor: isFocused ? colors.soft : "transparent",
               }}
             >
-              {/* Exact 3px top active bar matching `box-shadow: inset 0 3px #0F6B4A` */}
-              {isFocused ? (
-                <View
-                  style={{
-                    position: "absolute",
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    height: 3,
-                    backgroundColor: COLORS.primary,
-                  }}
+              <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+                <Path
+                  d={conf.path}
+                  stroke={fg}
+                  strokeWidth={1.8}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
                 />
-              ) : null}
-              <Feather
-                name={conf.icon}
-                size={18}
-                color={isFocused ? COLORS.primary : COLORS.muted}
-              />
+              </Svg>
               <Text
                 style={{
                   fontFamily: FONT.semibold,
-                  fontSize: 13,
-                  lineHeight: 16,
-                  color: isFocused ? COLORS.primary : COLORS.muted,
+                  fontSize: 12,
+                  lineHeight: 15,
+                  color: fg,
                 }}
               >
                 {conf.label}
@@ -109,12 +107,13 @@ function ConvertXTabBar({
 }
 
 export default function TabsLayout() {
+  const { colors } = useTheme();
   return (
     <Tabs
       tabBar={(props) => <ConvertXTabBar state={props.state} navigation={props.navigation} />}
       screenOptions={{
         headerShown: false,
-        sceneStyle: { backgroundColor: COLORS.bg },
+        sceneStyle: { backgroundColor: colors.bg },
       }}
     >
       <Tabs.Screen name="index" options={{ title: "Home" }} />

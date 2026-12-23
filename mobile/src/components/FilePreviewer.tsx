@@ -5,8 +5,9 @@ import { ActivityIndicator, Image, Platform, ScrollView, Text, View } from "reac
 import { SvgXml } from "react-native-svg";
 
 import { Card } from "@/components/UI";
+import { useTheme } from "@/context/ThemeContext";
 import { resolveAbsoluteUrl } from "@/services/api";
-import { COLORS, FONT, RADIUS } from "@/theme/design";
+import { FONT, RADIUS } from "@/theme/design";
 import { isPreviewableImage, isPreviewableText } from "@/utils/format";
 
 export function FilePreviewer({
@@ -20,6 +21,7 @@ export function FilePreviewer({
   localUri?: string;
   height?: number;
 }) {
+  const { colors } = useTheme();
   const fmt = (format || "").toLowerCase();
   const [url, setUrl] = useState<string | null>(localUri || null);
   const [textSnippet, setTextSnippet] = useState<string | null>(null);
@@ -80,7 +82,7 @@ export function FilePreviewer({
       <Card padding={16}>
         <View style={{ height: height - 32, alignItems: "center", justifyContent: "center" }}>
           {loading || !svgXml ? (
-            <ActivityIndicator color={COLORS.primary} />
+            <ActivityIndicator color={colors.acc} />
           ) : (
             <SvgXml xml={svgXml} width="85%" height="85%" />
           )}
@@ -91,7 +93,7 @@ export function FilePreviewer({
 
   if (isPreviewableImage(fmt) && url) {
     return (
-      <Card padding={0} paddingVertical={0} style={{ overflow: "hidden" }}>
+      <Card padding={0} style={{ overflow: "hidden" }}>
         <View style={{ height, overflow: "hidden", borderRadius: RADIUS.card }}>
           <Image source={{ uri: url }} style={{ width: "100%", height: "100%" }} resizeMode="contain" />
         </View>
@@ -104,10 +106,10 @@ export function FilePreviewer({
       <Card padding={14}>
         <View style={{ maxHeight: height }}>
           {loading ? (
-            <ActivityIndicator color={COLORS.primary} />
+            <ActivityIndicator color={colors.acc} />
           ) : (
             <ScrollView nestedScrollEnabled>
-              <Text style={{ fontFamily: "monospace", fontSize: 12, color: COLORS.text, lineHeight: 18 }}>
+              <Text style={{ fontFamily: "monospace", fontSize: 12, color: colors.text, lineHeight: 18 }}>
                 {textSnippet || "(Empty file)"}
               </Text>
             </ScrollView>
@@ -124,15 +126,15 @@ export function FilePreviewer({
           style={{
             width: 44,
             height: 44,
-            borderRadius: RADIUS.button,
-            backgroundColor: COLORS.soft,
+            borderRadius: RADIUS.chip,
+            backgroundColor: colors.soft,
             alignItems: "center",
             justifyContent: "center",
           }}
         >
-          <Feather name="file" size={20} color={COLORS.primary} />
+          <Feather name="file" size={20} color={colors.acc} />
         </View>
-        <Text style={{ fontFamily: FONT.regular, color: COLORS.muted, fontSize: 12, textAlign: "center" }}>
+        <Text style={{ fontFamily: FONT.regular, color: colors.mute, fontSize: 12.5, textAlign: "center" }}>
           Tap Share or Save to view this {fmt.toUpperCase()} file
         </Text>
       </View>

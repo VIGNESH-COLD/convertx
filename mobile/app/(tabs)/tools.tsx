@@ -15,9 +15,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { AppButton, AppInput, Card, Chip, GridTile } from "@/components/UI";
 import { useConversion } from "@/context/ConversionContext";
+import { useTheme } from "@/context/ThemeContext";
 import { runSpecialTool, uploadFile } from "@/services/api";
 import { runLocalToolJob } from "@/services/localConverters";
-import { COLORS, FONT, RADIUS, SPACE } from "@/theme/design";
+import { FONT, RADIUS, SPACE } from "@/theme/design";
 import { SpecialTool } from "@/types/api";
 import {
   downloadAiModel,
@@ -34,13 +35,13 @@ const TOOL_GROUPS: Array<{
     title: "PDF",
     items: [
       { id: "pdf_merge", label: "Merge", subtitle: "Combine PDFs" },
-      { id: "pdf_split", label: "Split", subtitle: "Pick page ranges" },
-      { id: "pdf_compress", label: "Compress", subtitle: "Smaller file size" },
-      { id: "pdf_protect", label: "Protect", subtitle: "Add a password" },
+      { id: "pdf_split", label: "Split", subtitle: "Pick pages" },
+      { id: "pdf_compress", label: "Compress", subtitle: "Smaller file" },
+      { id: "pdf_protect", label: "Protect", subtitle: "Add password" },
       { id: "pdf_unlock", label: "Unlock", subtitle: "Remove password" },
       { id: "pdf_to_images", label: "PDF to images", subtitle: "PNG or JPG" },
       { id: "images_to_pdf", label: "Images to PDF", subtitle: "Combine photos" },
-      { id: "text_to_pdf", label: "Text to PDF", subtitle: "Notes or Markdown" },
+      { id: "text_to_pdf", label: "Text to PDF", subtitle: "Notes, Markdown" },
     ],
   },
   {
@@ -48,21 +49,22 @@ const TOOL_GROUPS: Array<{
     items: [
       { id: "remove_bg", label: "Remove background", subtitle: "On-device AI" },
       { id: "image_compress", label: "Compress image", subtitle: "JPG, PNG, WebP" },
-      { id: "video_compress", label: "Compress video", subtitle: "720p H.264" },
+      { id: "video_compress", label: "Compress video", subtitle: "720p" },
     ],
   },
   {
     title: "Files",
     items: [
       { id: "archive_create", label: "Create archive", subtitle: "ZIP, 7Z, TAR.GZ" },
-      { id: "archive_extract", label: "Extract archive", subtitle: "ZIP, 7Z, TAR, RAR4" },
-      { id: "qr_generate", label: "QR code", subtitle: "SVG, PNG, or JPG" },
+      { id: "archive_extract", label: "Extract archive", subtitle: "ZIP, 7Z, RAR4" },
+      { id: "qr_generate", label: "QR code", subtitle: "SVG, PNG, JPG" },
     ],
   },
 ];
 
 export default function ToolsScreen() {
   const router = useRouter();
+  const { colors } = useTheme();
   const { engineMode, capabilities, setActiveJob, refreshHistory } = useConversion();
 
   const [selectedTool, setSelectedTool] = useState<SpecialTool | null>(null);
@@ -202,23 +204,23 @@ export default function ToolsScreen() {
       : pickedFiles.length > 0;
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.bg }} edges={["top"]}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={["top"]}>
       <ScrollView
         contentContainerStyle={{
-          paddingHorizontal: SPACE.screenX,
-          paddingTop: 12,
-          paddingBottom: 28,
+          paddingTop: SPACE.pageTop,
+          paddingHorizontal: SPACE.pageX,
+          paddingBottom: SPACE.pageBottom,
           gap: SPACE.gap,
         }}
         showsVerticalScrollIndicator={false}
       >
-        <Text style={{ fontFamily: FONT.bold, fontSize: 26, lineHeight: 32, letterSpacing: -0.4, color: COLORS.text }}>
+        <Text style={{ fontFamily: FONT.extrabold, fontSize: 28, lineHeight: 34, color: colors.text }}>
           Tools
         </Text>
 
         {TOOL_GROUPS.map((group) => (
           <View key={group.title} style={{ gap: 10 }}>
-            <Text style={{ fontFamily: FONT.bold, fontSize: 15, lineHeight: 20, color: COLORS.text }}>
+            <Text style={{ fontFamily: FONT.extrabold, fontSize: 15, color: colors.text, marginTop: 6 }}>
               {group.title}
             </Text>
             <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: SPACE.gridGap }}>
@@ -240,74 +242,58 @@ export default function ToolsScreen() {
         ))}
       </ScrollView>
 
-      {/* Tool Action Bottom Sheet */}
+      {/* Tool Action Modal Sheet */}
       <Modal
         visible={Boolean(selectedTool)}
         transparent
         animationType="slide"
         onRequestClose={() => setSelectedTool(null)}
       >
-        <View style={{ flex: 1, backgroundColor: "rgba(20, 32, 27, 0.35)", justifyContent: "flex-end" }}>
+        <View style={{ flex: 1, backgroundColor: "rgba(0, 0, 0, 0.4)", justifyContent: "flex-end" }}>
           <View
             style={{
-              backgroundColor: COLORS.surface,
-              borderTopLeftRadius: RADIUS.card,
-              borderTopRightRadius: RADIUS.card,
+              backgroundColor: colors.card,
+              borderTopLeftRadius: RADIUS.hero,
+              borderTopRightRadius: RADIUS.hero,
               borderTopWidth: 1,
               borderLeftWidth: 1,
               borderRightWidth: 1,
-              borderColor: COLORS.border,
+              borderColor: colors.line,
               padding: 20,
               paddingBottom: 32,
-              gap: 14,
+              gap: 12,
             }}
           >
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-              <Text style={{ fontFamily: FONT.bold, fontSize: 18, color: COLORS.text }}>
+              <Text style={{ fontFamily: FONT.extrabold, fontSize: 18, color: colors.text }}>
                 {selectedTool?.title}
               </Text>
-              <TouchableOpacity
-                onPress={() => setSelectedTool(null)}
-                hitSlop={8}
-                style={{
-                  width: 34,
-                  height: 34,
-                  borderRadius: RADIUS.button,
-                  backgroundColor: COLORS.soft,
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <Feather name="x" size={18} color={COLORS.primary} />
-              </TouchableOpacity>
+              <Chip label="Close" onPress={() => setSelectedTool(null)} />
             </View>
 
-            <Text style={{ fontFamily: FONT.regular, fontSize: 12, color: COLORS.muted, lineHeight: 17 }}>
+            <Text style={{ fontFamily: FONT.regular, fontSize: 12.5, color: colors.mute, lineHeight: 17 }}>
               {selectedTool?.description}
             </Text>
 
             {selectedTool?.id === "remove_bg" && engineMode === "local" ? (
-              <Card variant={aiReady ? "soft" : "warning"} padding={12}>
+              <Card variant="soft" padding={12}>
                 <View style={{ gap: 8 }}>
                   <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-                    <Text style={{ fontFamily: FONT.semibold, color: COLORS.text, fontSize: 13 }}>
+                    <Text style={{ fontFamily: FONT.semibold, color: colors.text, fontSize: 14 }}>
                       U2-Netp Model (4.6 MB)
                     </Text>
-                    <Text style={{ fontFamily: FONT.semibold, color: aiReady ? COLORS.primary : COLORS.warning, fontSize: 12 }}>
+                    <Text style={{ fontFamily: FONT.semibold, color: colors.acc, fontSize: 12.5 }}>
                       {aiReady ? "Ready offline" : "Not installed"}
                     </Text>
                   </View>
                   {aiProgressText ? (
-                    <Text style={{ fontFamily: FONT.regular, color: COLORS.muted, fontSize: 12 }}>
+                    <Text style={{ fontFamily: FONT.regular, color: colors.mute, fontSize: 12.5 }}>
                       {aiProgressText}
                     </Text>
                   ) : null}
                   {!aiReady ? (
                     <AppButton
-                      label={isAiModuleAvailable ? "Download AI Model (4.6 MB)" : "Requires Android APK"}
-                      icon="download"
-                      variant="primary"
-                      compact
+                      label={isAiModuleAvailable ? "Download (4.6 MB)" : "Requires Android APK"}
                       loading={aiDownloading}
                       disabled={!isAiModuleAvailable}
                       onPress={handleDownloadAiModel}
@@ -319,10 +305,10 @@ export default function ToolsScreen() {
 
             {selectedTool && !needsTextOnly(selectedTool.id) ? (
               <TouchableOpacity onPress={handlePickToolFiles} disabled={busy} activeOpacity={0.85}>
-                <Card variant={pickedFiles.length > 0 ? "soft" : "surface"} padding={16}>
+                <Card variant={pickedFiles.length > 0 ? "soft" : "card"} padding={16}>
                   <View style={{ alignItems: "center", gap: 6 }}>
-                    <Feather name="upload" size={20} color={COLORS.primary} />
-                    <Text style={{ fontFamily: FONT.semibold, color: COLORS.text, fontSize: 13 }}>
+                    <Feather name="upload" size={20} color={colors.acc} />
+                    <Text style={{ fontFamily: FONT.semibold, color: colors.text, fontSize: 14 }}>
                       {pickedFiles.length > 0
                         ? `${pickedFiles.length} file(s) selected — tap to add more`
                         : selectedTool.multiple
@@ -330,7 +316,7 @@ export default function ToolsScreen() {
                           : "Select file"}
                     </Text>
                     {pickedFiles.length > 0 ? (
-                      <Text style={{ fontFamily: FONT.regular, color: COLORS.muted, fontSize: 12 }} numberOfLines={2}>
+                      <Text style={{ fontFamily: FONT.regular, color: colors.mute, fontSize: 12.5 }} numberOfLines={2}>
                         {pickedFiles.map((f) => f.name).join(", ")}
                       </Text>
                     ) : null}
@@ -342,12 +328,11 @@ export default function ToolsScreen() {
             {selectedTool?.id === "qr_generate" ? (
               <>
                 <AppInput
-                  icon="link"
                   value={textInput}
                   onChangeText={setTextInput}
-                  placeholder="Enter URL or text to encode..."
+                  placeholder="Enter URL or text to encode"
                 />
-                <View style={{ flexDirection: "row", gap: 8 }}>
+                <View style={{ flexDirection: "row", gap: SPACE.segGap }}>
                   {["svg", "png", "jpg"].map((fmt) => (
                     <Chip
                       key={fmt}
@@ -374,7 +359,6 @@ export default function ToolsScreen() {
 
             {selectedTool?.id === "image_compress" ? (
               <AppInput
-                icon="sliders"
                 value={textInput}
                 onChangeText={setTextInput}
                 keyboardType="numeric"
@@ -385,12 +369,11 @@ export default function ToolsScreen() {
             {selectedTool?.id === "archive_create" ? (
               <>
                 <AppInput
-                  icon="archive"
                   value={textInput}
                   onChangeText={setTextInput}
                   placeholder="Archive name (e.g. my_files)"
                 />
-                <View style={{ flexDirection: "row", gap: 8 }}>
+                <View style={{ flexDirection: "row", gap: SPACE.segGap }}>
                   {["zip", "7z", "tar.gz"].map((fmt) => (
                     <Chip
                       key={fmt}
@@ -406,7 +389,6 @@ export default function ToolsScreen() {
 
             {selectedTool?.id === "pdf_protect" || selectedTool?.id === "pdf_unlock" ? (
               <AppInput
-                icon="lock"
                 value={textInput}
                 onChangeText={setTextInput}
                 secureTextEntry
@@ -415,7 +397,7 @@ export default function ToolsScreen() {
             ) : null}
 
             {selectedTool?.id === "pdf_to_images" ? (
-              <View style={{ flexDirection: "row", gap: 8 }}>
+              <View style={{ flexDirection: "row", gap: SPACE.segGap }}>
                 {["png", "jpg"].map((fmt) => (
                   <Chip
                     key={fmt}
@@ -430,7 +412,6 @@ export default function ToolsScreen() {
 
             {selectedTool?.id === "pdf_split" ? (
               <AppInput
-                icon="scissors"
                 value={textInput}
                 onChangeText={setTextInput}
                 placeholder="Page range (e.g. 1-3, 5)"
@@ -439,7 +420,6 @@ export default function ToolsScreen() {
 
             <AppButton
               label="Run tool"
-              variant="primary"
               loading={busy}
               disabled={!canRun}
               onPress={handleRunTool}

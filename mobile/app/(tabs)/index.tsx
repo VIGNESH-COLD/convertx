@@ -1,7 +1,9 @@
+import * as Sharing from "expo-sharing";
 import { useRouter } from "expo-router";
 import React, { useMemo, useState } from "react";
 import {
-  Pressable,
+  Linking,
+  Platform,
   RefreshControl,
   ScrollView,
   Text,
@@ -11,31 +13,27 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ConvertXLogo } from "@/components/Brand";
-import { AppButton, AppInput, Card, GridTile, StatusPill } from "@/components/UI";
+import { AppButton, AppInput, Card, Chip, GridTile } from "@/components/UI";
 import { useConversion } from "@/context/ConversionContext";
-import { COLORS, FONT, RADIUS, SPACE } from "@/theme/design";
+import { useTheme } from "@/context/ThemeContext";
+import { resolveAbsoluteUrl } from "@/services/api";
+import { FONT, RADIUS, SPACE } from "@/theme/design";
 import { formatBytes, formatRelativeDate } from "@/utils/format";
 
-const HOME_POPULAR = [
-  { id: "pdf-docx", source: "pdf", target: "docx", label: "PDF to Word", category: "document" },
-  { id: "docx-pdf", source: "docx", target: "pdf", label: "Word to PDF", category: "document" },
-  { id: "svg-png", source: "svg", target: "png", label: "SVG to PNG", category: "image" },
-  { id: "jpg-png", source: "jpg", target: "png", label: "JPG to PNG", category: "image" },
-  { id: "mp4-m4a", source: "mp4", target: "m4a", label: "MP4 to Audio", category: "video" },
-  { id: "png-pdf", source: "png", target: "pdf", label: "PNG to PDF", category: "image" },
-  { id: "mp4-gif", source: "mp4", target: "gif", label: "MP4 to GIF", category: "video" },
-  { id: "rar-zip", source: "rar", target: "zip", label: "RAR to ZIP", category: "archive" },
+const DEFAULT_FAVS = [
+  { favorite_key: "pdf-docx", label: "PDF to Word", category: "document", source_format: "pdf", target_format: "docx" },
+  { favorite_key: "docx-pdf", label: "Word to PDF", category: "document", source_format: "docx", target_format: "pdf" },
+  { favorite_key: "heic-jpg", label: "HEIC to JPG", category: "image", source_format: "heic", target_format: "jpg" },
+  { favorite_key: "mp4-mp3", label: "Video to MP3", category: "video", source_format: "mp4", target_format: "mp3" },
 ];
 
 export default function HomeScreen() {
   const router = useRouter();
+  const { colors, isDark, toggleTheme } = useTheme();
   const {
-    engineMode,
     capabilities,
     history,
     favorites,
-    toggleFavorite,
-    isFavorite,
     refreshCapabilities,
     refreshHistory,
     setPresetShortcut,
@@ -51,12 +49,16 @@ export default function HomeScreen() {
     setRefreshing(false);
   };
 
-  const categories = capabilities.categories;
+  const favTiles = useMemo(() => {
+    if (favorites.length >= 4) return favorites.slice(0, 4);
+    const seen = new Set(favorites.map((f) => f.favorite_key));
+    return [...favorites, ...DEFAULT_FAVS.filter((d) => !seen.has(d.favorite_key))].slice(0, 4);
+  }, [favorites]);
 
   const matchingShortcuts = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return [];
-    const pool = [...HOME_POPULAR, ...capabilities.popular];
+    const pool = [...DEFAULT_FAVS.map((d) => ({ id: d.favorite_key, source: d.source_format, target: d.target_format, label: d.label, category: d.category })), ...capabilities.popular];
     const seen = new Set<string>();
     return pool.filter((item) => {
       const key = `${item.source}-${item.target}`;
@@ -71,230 +73,183 @@ export default function HomeScreen() {
     });
   }, [query, capabilities.popular]);
 
-  const favChips = useMemo(() => {
-    if (favorites.length > 0) return favorites;
-    return [
-      { favorite_key: "pdf-docx", label: "PDF to Word", category: "document", source_format: "pdf", target_format: "docx" },
-      { favorite_key: "svg-png", label: "SVG to PNG", category: "image", source_format: "svg", target_format: "png" },
-    ];
-  }, [favorites]);
-
-  const recentJobs = history.slice(0, 4);
+  const latestJob = history[0] || null;
 
   const handleShortcutPress = (source: string, target: string) => {
     setPresetShortcut(source, target);
     router.push("/(tabs)/convert");
   };
 
+  const handleShareLatest = async () => {
+    if (!latestJob?.download_url) return;
+    if (latestJob.download_url.startsWith("file://") && Platform.OS !== "web") {
+      const ok = await Sharing.isAvailableAsync();
+      if (ok) {
+        await Sharing.shareAsync(latestJob.download_url);
+        return;
+      }
+    }
+    const abs = await resolveAbsoluteUrl(latestJob.download_url);
+    await Linking.openURL(abs);
+  };
+
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.bg }} edges={["top"]}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={["top"]}>
       <ScrollView
         contentContainerStyle={{
-          paddingHorizontal: SPACE.screenX,
-          paddingTop: 12,
-          paddingBottom: 28,
+          paddingTop: SPACE.pageTop,
+          paddingHorizontal: SPACE.pageX,
+          paddingBottom: SPACE.pageBottom,
           gap: SPACE.gap,
         }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor={COLORS.primary}
-            colors={[COLORS.primary]}
+            tintColor={colors.acc}
+            colors={[colors.acc]}
           />
         }
         showsVerticalScrollIndicator={false}
       >
-        {/* Header */}
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-            minHeight: 44,
-          }}
-        >
+        {/* Header Row: <h1>ConvertX</h1> + theme flip chip */}
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
           <ConvertXLogo />
-          <StatusPill
-            label={engineMode === "local" ? "On-device" : "Cloud"}
-            onPress={() => router.push("/(tabs)/settings")}
+          <Chip
+            label={isDark ? "Light mode" : "Dark mode"}
+            onPress={toggleTheme}
           />
         </View>
 
-        {/* Deep Forest Hero Card */}
-        <Card variant="hero" padding={20}>
-          <View style={{ gap: 14 }}>
-            <Text
-              style={{
-                fontFamily: FONT.bold,
-                fontSize: 26,
-                lineHeight: 32,
-                letterSpacing: -0.4,
-                color: COLORS.white,
-              }}
-            >
-              {"Every format.\nOne place."}
-            </Text>
-            <AppButton
-              label="+ Choose a file"
-              variant="white"
-              onPress={() => {
-                setPresetShortcut(null, null);
-                router.push("/(tabs)/convert");
-              }}
-            />
-          </View>
-        </Card>
+        {/* Hero Soft Card */}
+        <View
+          style={{
+            backgroundColor: colors.soft,
+            borderRadius: RADIUS.hero,
+            padding: 22,
+            gap: 10,
+          }}
+        >
+          <Text style={{ fontFamily: FONT.semibold, fontSize: 20, lineHeight: 26, color: colors.text }}>
+            What do you want to convert?
+          </Text>
+          <Text style={{ fontFamily: FONT.regular, fontSize: 12.5, lineHeight: 17, color: colors.mute }}>
+            Pick one or more files. We show only the formats that work.
+          </Text>
+          <AppButton
+            label="Choose files"
+            onPress={() => {
+              setPresetShortcut(null, null);
+              router.push("/(tabs)/convert");
+            }}
+          />
+        </View>
 
-        {/* Search Input */}
+        {/* Search Conversions */}
         <AppInput
           value={query}
           onChangeText={setQuery}
           onClear={() => setQuery("")}
-          placeholder="Search formats: PDF, JPG, FLAC"
-          accessibilityLabel="Search formats"
+          placeholder="Search, e.g. PDF to Word"
+          accessibilityLabel="Search conversions"
         />
 
-        {/* Live Search Matches */}
         {query.trim().length > 0 ? (
           matchingShortcuts.length === 0 ? (
-            <Card padding={14}>
-              <Text style={{ fontFamily: FONT.regular, fontSize: 12, color: COLORS.muted }}>
-                No shortcut matches "{query.trim()}".
+            <Card>
+              <Text style={{ fontFamily: FONT.regular, fontSize: 12.5, color: colors.mute }}>
+                No conversion matches "{query.trim()}".
               </Text>
             </Card>
           ) : (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-              {matchingShortcuts.map((item) => {
-                const fav = isFavorite(item.id);
-                return (
-                  <Pressable
-                    key={`${item.source}-${item.target}`}
-                    onPress={() => handleShortcutPress(item.source, item.target)}
-                    style={({ pressed }) => ({
-                      minHeight: 44,
-                      paddingHorizontal: 12,
-                      borderRadius: RADIUS.button,
-                      backgroundColor: pressed ? COLORS.softPressed : COLORS.soft,
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 6,
-                    })}
-                  >
-                    <Text style={{ fontFamily: FONT.semibold, fontSize: 13, color: COLORS.primary }}>
-                      {item.label}
-                    </Text>
-                    <TouchableOpacity
-                      hitSlop={8}
-                      onPress={() =>
-                        toggleFavorite({
-                          favorite_key: item.id,
-                          label: item.label,
-                          category: item.category,
-                          source_format: item.source,
-                          target_format: item.target,
-                        })
-                      }
-                    >
-                      <Text style={{ fontSize: 13, color: COLORS.primary }}>{fav ? "★" : "☆"}</Text>
-                    </TouchableOpacity>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: SPACE.gridGap }}>
+              {matchingShortcuts.slice(0, 6).map((item) => (
+                <GridTile
+                  key={`${item.source}-${item.target}`}
+                  title={item.label}
+                  style={{ width: "48.8%" }}
+                  centered
+                  onPress={() => handleShortcutPress(item.source, item.target)}
+                />
+              ))}
+            </View>
           )
-        ) : (
-          /* Favorite Quick Chips */
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-            {favChips.map((fav) => (
-              <Pressable
-                key={fav.favorite_key}
-                onPress={() =>
-                  fav.source_format && fav.target_format
-                    ? handleShortcutPress(fav.source_format, fav.target_format)
-                    : router.push("/(tabs)/tools")
-                }
-                style={({ pressed }) => ({
-                  minHeight: 44,
-                  paddingHorizontal: 12,
-                  borderRadius: RADIUS.button,
-                  backgroundColor: pressed ? COLORS.softPressed : COLORS.soft,
-                  justifyContent: "center",
-                })}
-              >
-                <Text style={{ fontFamily: FONT.semibold, fontSize: 13, color: COLORS.primary }}>
-                  ★ {fav.label}
-                </Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-        )}
+        ) : null}
 
-        {/* 6-Tile 2-Column Category Grid */}
+        {/* Favourites 2x2 Grid */}
+        <Text style={{ fontFamily: FONT.extrabold, fontSize: 15, color: colors.text, marginTop: 6 }}>
+          Favourites
+        </Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: SPACE.gridGap }}>
-          {categories.map((cat) => (
+          {favTiles.map((fav) => (
             <GridTile
-              key={cat.id}
-              title={cat.title}
-              subtitle={cat.subtitle}
+              key={fav.favorite_key}
+              title={fav.label}
+              centered
               style={{ width: "48.8%" }}
               onPress={() =>
-                cat.id === "other" || cat.id === "archive"
-                  ? router.push("/(tabs)/tools")
-                  : router.push("/(tabs)/convert")
+                fav.source_format && fav.target_format
+                  ? handleShortcutPress(fav.source_format, fav.target_format)
+                  : router.push("/(tabs)/tools")
               }
             />
           ))}
         </View>
 
-        {/* Recent Conversions Card */}
-        <Card padding={14} paddingVertical={4}>
-          {recentJobs.length === 0 ? (
-            <View style={{ paddingVertical: 14, gap: 4 }}>
-              <Text style={{ fontFamily: FONT.semibold, fontSize: 13, color: COLORS.text }}>
-                No conversions yet
-              </Text>
-              <Text style={{ fontFamily: FONT.regular, fontSize: 12, color: COLORS.muted }}>
-                Choose a file above to convert privately on your device.
-              </Text>
-            </View>
-          ) : (
-            recentJobs.map((job, idx) => (
+        {/* Recent Card */}
+        <Text style={{ fontFamily: FONT.extrabold, fontSize: 15, color: colors.text, marginTop: 6 }}>
+          Recent
+        </Text>
+        {latestJob ? (
+          <Card>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
               <TouchableOpacity
-                key={job.id}
+                style={{ flex: 1 }}
                 onPress={() => {
-                  setActiveJob(job);
-                  router.push(job.status === "completed" ? "/result" : "/progress");
-                }}
-                style={{
-                  minHeight: 54,
-                  justifyContent: "center",
-                  paddingVertical: 8,
-                  borderTopWidth: idx > 0 ? 1 : 0,
-                  borderTopColor: COLORS.divider,
+                  setActiveJob(latestJob);
+                  router.push(latestJob.status === "completed" ? "/result" : "/progress");
                 }}
               >
-                <Text
-                  style={{ fontFamily: FONT.semibold, fontSize: 13, color: COLORS.text }}
-                  numberOfLines={1}
-                >
-                  {job.output_filename || job.source_filename}
+                <Text style={{ fontFamily: FONT.semibold, fontSize: 14, color: colors.text }} numberOfLines={1}>
+                  {latestJob.output_filename || latestJob.source_filename}
                 </Text>
-                <Text
-                  style={{
-                    fontFamily: FONT.regular,
-                    fontSize: 12,
-                    color: job.status === "failed" ? COLORS.danger : COLORS.muted,
-                    marginTop: 2,
-                  }}
-                  numberOfLines={1}
-                >
-                  {`${job.source_format.toUpperCase()} to ${job.target_format.toUpperCase()} · ${formatBytes(job.output_size_bytes)} · ${formatRelativeDate(job.created_at)}`}
+                <Text style={{ fontFamily: FONT.regular, fontSize: 12.5, color: colors.mute }} numberOfLines={1}>
+                  {`From ${latestJob.source_format.toUpperCase()}, ${formatBytes(latestJob.output_size_bytes)}, ${formatRelativeDate(latestJob.created_at).toLowerCase()}`}
                 </Text>
               </TouchableOpacity>
-            ))
-          )}
-        </Card>
+              {latestJob.status === "completed" && latestJob.download_url ? (
+                <TouchableOpacity onPress={handleShareLatest} style={{ minHeight: 44, justifyContent: "center" }}>
+                  <Text style={{ fontFamily: FONT.semibold, fontSize: 14, color: colors.acc }}>
+                    Share
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          </Card>
+        ) : (
+          <Card>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontFamily: FONT.semibold, fontSize: 14, color: colors.text }}>
+                  No recent files
+                </Text>
+                <Text style={{ fontFamily: FONT.regular, fontSize: 12.5, color: colors.mute }}>
+                  Converted files will appear here
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => router.push("/(tabs)/convert")} style={{ minHeight: 44, justifyContent: "center" }}>
+                <Text style={{ fontFamily: FONT.semibold, fontSize: 14, color: colors.acc }}>
+                  Convert
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </Card>
+        )}
+
+        {/* Footer note */}
+        <Text style={{ fontFamily: FONT.regular, fontSize: 12.5, color: colors.mute, textAlign: "center", marginTop: 4 }}>
+          Files stay on your phone
+        </Text>
       </ScrollView>
     </SafeAreaView>
   );

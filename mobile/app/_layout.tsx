@@ -2,7 +2,7 @@ import "../global.css";
 
 import { PlusJakartaSans_400Regular } from "@expo-google-fonts/plus-jakarta-sans/400Regular";
 import { PlusJakartaSans_600SemiBold } from "@expo-google-fonts/plus-jakarta-sans/600SemiBold";
-import { PlusJakartaSans_700Bold } from "@expo-google-fonts/plus-jakarta-sans/700Bold";
+import { PlusJakartaSans_800ExtraBold } from "@expo-google-fonts/plus-jakarta-sans/800ExtraBold";
 import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
@@ -12,26 +12,34 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { AuthProvider } from "@/context/AuthContext";
 import { ConversionProvider } from "@/context/ConversionContext";
-import { ThemeProvider } from "@/context/ThemeContext";
-import { COLORS, FONT } from "@/theme/design";
+import { ThemeProvider, useTheme } from "@/context/ThemeContext";
+import { FONT } from "@/theme/design";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function RootNavigator() {
+  const { isDark, colors } = useTheme();
   return (
     <>
-      <StatusBar style="dark" backgroundColor={COLORS.bg} />
+      <StatusBar style={isDark ? "light" : "dark"} backgroundColor={colors.bg} />
       <Stack
         screenOptions={{
-          headerStyle: { backgroundColor: COLORS.bg },
-          headerTintColor: COLORS.text,
-          headerTitleStyle: { fontFamily: FONT.bold, fontSize: 16, color: COLORS.text },
+          headerStyle: { backgroundColor: colors.bg },
+          headerTintColor: colors.text,
+          headerTitleStyle: { fontFamily: FONT.extrabold, fontSize: 17, color: colors.text },
           headerShadowVisible: false,
-          contentStyle: { backgroundColor: COLORS.bg },
+          contentStyle: { backgroundColor: colors.bg },
           animation: "fade_from_bottom",
         }}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen
+          name="advanced"
+          options={{
+            headerShown: false,
+            presentation: "card",
+          }}
+        />
         <Stack.Screen
           name="configure"
           options={{
@@ -62,7 +70,7 @@ export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
     PlusJakartaSans_400Regular,
     PlusJakartaSans_600SemiBold,
-    PlusJakartaSans_700Bold,
+    PlusJakartaSans_800ExtraBold,
   });
 
   useEffect(() => {

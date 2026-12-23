@@ -1,86 +1,117 @@
 import { TextStyle } from "react-native";
 
 /**
- * ConvertX Design System — Exact tokens from ConvertX_UI_redesign.html
- * Clean forest-emerald & soft mint editorial UI with Plus Jakarta Sans.
+ * ConvertX Design System — Exact tokens from ConvertX_redesign-project (Main.dc.html)
+ * Supports Light, Dark, and System appearance modes.
  */
-export const COLORS = {
-  // Surfaces & neutrals
-  bg: "#F3F6F4",
-  surface: "#FFFFFF",
-  border: "#DFE6E2",
-  divider: "#E8EDEA",
-  text: "#14201B",
-  muted: "#55605B",
+export interface ThemePalette {
+  bg: string;
+  card: string;
+  text: string;
+  mute: string;
+  acc: string;
+  on: string;
+  soft: string;
+  line: string;
+  bad: string;
+  danger: string;
+  // Backwards-compatible aliases
+  muted: string;
+  primary: string;
+  border: string;
+  divider: string;
+  white: string;
+}
 
-  // Brand emerald & forest
-  primary: "#0F6B4A",
-  hero: "#0E3B2C",
-  soft: "#E5F1EB",
-  softPressed: "#D6E8DF",
-  primaryPressed: "#0C573C",
+export const LIGHT_COLORS: ThemePalette = {
+  bg: "#F8F8F8",
+  card: "#FFFFFF",
+  text: "#222222",
+  mute: "#5C5C5C",
+  acc: "#D7120A",
+  on: "#FFFFFF",
+  soft: "#FDEAE8",
+  line: "#E1E1E1",
+  bad: "#5C5C5C",
+  danger: "#D7120A",
+  // aliases
+  muted: "#5C5C5C",
+  primary: "#D7120A",
+  border: "#E1E1E1",
+  divider: "#E1E1E1",
   white: "#FFFFFF",
+};
 
-  // Semantic
-  danger: "#A8321F",
-  dangerSoft: "#F9ECEA",
-  dangerBorder: "#EBC8C2",
-  warning: "#A35A14",
-  warningSoft: "#FBF2E6",
-  warningBorder: "#EBD5B5",
-} as const;
+export const DARK_COLORS: ThemePalette = {
+  bg: "#1B1B1B",
+  card: "#262626",
+  text: "#F2F2F2",
+  mute: "#B3B3B3",
+  acc: "#FF6B5E",
+  on: "#240200",
+  soft: "#3D2422",
+  line: "#3A3A3A",
+  bad: "#B3B3B3",
+  danger: "#FF6B5E",
+  // aliases
+  muted: "#B3B3B3",
+  primary: "#FF6B5E",
+  border: "#3A3A3A",
+  divider: "#3A3A3A",
+  white: "#FFFFFF",
+};
 
 export const FONT = {
   regular: "PlusJakartaSans_400Regular",
   semibold: "PlusJakartaSans_600SemiBold",
-  bold: "PlusJakartaSans_700Bold",
+  extrabold: "PlusJakartaSans_800ExtraBold",
+  bold: "PlusJakartaSans_800ExtraBold",
 } as const;
 
 export const RADIUS = {
-  card: 18,
+  hero: 22,
+  card: 16,
   tile: 14,
-  button: 12,
-  pill: 999,
+  button: 14,
+  input: 14,
+  chip: 12,
+  navItem: 12,
   bar: 4,
 } as const;
 
 export const SPACE = {
-  screenX: 20,
-  gap: 14,
+  pageTop: 28,
+  pageX: 20,
+  pageBottom: 16,
+  gap: 12,
   gridGap: 8,
+  segGap: 6,
 } as const;
 
-export const TYPE: Record<"h1" | "h2" | "row" | "button" | "small", TextStyle> = {
+export const TYPE: Record<"h1" | "h2" | "body" | "muted" | "button", TextStyle> = {
   h1: {
-    fontFamily: FONT.bold,
-    fontSize: 26,
-    lineHeight: 32,
-    letterSpacing: -0.4,
-    color: COLORS.text,
+    fontFamily: FONT.extrabold,
+    fontSize: 28,
+    lineHeight: 34,
   },
   h2: {
-    fontFamily: FONT.bold,
+    fontFamily: FONT.extrabold,
     fontSize: 15,
     lineHeight: 20,
-    letterSpacing: -0.1,
-    color: COLORS.text,
   },
-  row: {
-    fontFamily: FONT.semibold,
-    fontSize: 13,
-    lineHeight: 18,
-    color: COLORS.text,
+  body: {
+    fontFamily: FONT.regular,
+    fontSize: 14,
+    lineHeight: 19,
+  },
+  muted: {
+    fontFamily: FONT.regular,
+    fontSize: 12.5,
+    lineHeight: 17,
   },
   button: {
     fontFamily: FONT.semibold,
-    fontSize: 13,
-    lineHeight: 18,
-    color: COLORS.text,
-  },
-  small: {
-    fontFamily: FONT.regular,
-    fontSize: 12,
-    lineHeight: 17,
-    color: COLORS.muted,
+    fontSize: 14,
+    lineHeight: 19,
   },
 };

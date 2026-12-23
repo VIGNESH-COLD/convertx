@@ -212,46 +212,27 @@ test("QR Code SVG generation works offline", async () => {
   assert.match(svg, /<svg[\s\S]*<\/svg>/);
 });
 
-test("Liquid Glass palette enforces zero blue/purple colors and no theme toggle", () => {
-  const dirs = ["app", "src"];
-  const files = [];
-  const walk = (d) => {
-    for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
-      const full = path.join(d, ent.name);
-      if (ent.isDirectory()) walk(full);
-      else if (/\.(ts|tsx)$/.test(ent.name)) files.push(full);
-    }
-  };
-  for (const d of dirs) walk(path.join(MOBILE_ROOT, d));
-  files.push(path.join(MOBILE_ROOT, "app.json"));
-
-  const rgbToHue = (hex) => {
-    const r = parseInt(hex.slice(1, 3), 16) / 255;
-    const g = parseInt(hex.slice(3, 5), 16) / 255;
-    const b = parseInt(hex.slice(5, 7), 16) / 255;
-    const max = Math.max(r, g, b);
-    const min = Math.min(r, g, b);
-    const d = max - min;
-    const sat = max === 0 ? 0 : d / max;
-    if (d === 0) return { hue: 0, sat };
-    let hue = 0;
-    if (max === r) hue = ((g - b) / d) % 6;
-    else if (max === g) hue = (b - r) / d + 2;
-    else hue = (r - g) / d + 4;
-    hue = (hue * 60 + 360) % 360;
-    return { hue, sat };
-  };
-
-  for (const file of files) {
-    const content = fs.readFileSync(file, "utf8");
-    assert.ok(!/toggleTheme/.test(content), `Theme toggle forbidden in ${file}`);
-    assert.ok(!/\bisDark\b/.test(content), `Dark/light mode flag forbidden in ${file}`);
-    for (const m of content.matchAll(/#[0-9A-Fa-f]{6}\b/g)) {
-      const { hue, sat } = rgbToHue(m[0]);
-      if (sat > 0.12 && hue >= 175 && hue <= 305) {
-        assert.fail(`Forbidden blue/cyan/purple color ${m[0]} (hue=${hue.toFixed(1)}) in ${file}`);
-      }
-    }
+test("Design tokens match uploaded ConvertX_redesign-project Light & Dark spec", () => {
+  const designTs = fs.readFileSync(path.join(MOBILE_ROOT, "src/theme/design.ts"), "utf8");
+  const requiredTokens = [
+    // Light
+    "#F8F8F8", "#FFFFFF", "#222222", "#5C5C5C", "#D7120A", "#FDEAE8", "#E1E1E1",
+    // Dark
+    "#1B1B1B", "#262626", "#F2F2F2", "#B3B3B3", "#FF6B5E", "#240200", "#3D2422", "#3A3A3A",
+    // Font weights
+    "PlusJakartaSans_400Regular", "PlusJakartaSans_600SemiBold", "PlusJakartaSans_800ExtraBold",
+  ];
+  for (const tok of requiredTokens) {
+    assert.ok(designTs.toUpperCase().includes(tok.toUpperCase()), `Missing design token ${tok} in src/theme/design.ts`);
+  }
+  const tabsLayout = fs.readFileSync(path.join(MOBILE_ROOT, "app/(tabs)/_layout.tsx"), "utf8");
+  for (const p of [
+    "M4 11l8-7 8 7v9H4z",
+    "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
+    "M12 7v5l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0",
+    "M4 7h16M4 17h16M9 4v6M15 14v6",
+  ]) {
+    assert.ok(tabsLayout.includes(p), `Missing exact nav SVG path ${p} in app/(tabs)/_layout.tsx`);
   }
 });
 

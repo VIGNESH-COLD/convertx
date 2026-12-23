@@ -30,6 +30,34 @@ import {
 export type EngineMode = "local" | "cloud";
 const ENGINE_MODE_KEY = "convertx_engine_mode";
 
+export interface AdvancedSettings {
+  quality: number;
+  width: string;
+  height: string;
+  resolution: string;
+  aspectRatio: string;
+  fps: string;
+  gifDuration: string;
+  videoBitrateKbps: string;
+  audioBitrate: string;
+  sampleRate: string;
+  channels: string;
+}
+
+export const DEFAULT_ADVANCED_SETTINGS: AdvancedSettings = {
+  quality: 80,
+  width: "",
+  height: "",
+  resolution: "720p",
+  aspectRatio: "16:9",
+  fps: "30",
+  gifDuration: "10",
+  videoBitrateKbps: "",
+  audioBitrate: "192k",
+  sampleRate: "44100",
+  channels: "2",
+};
+
 interface ConversionContextValue {
   engineMode: EngineMode;
   setEngineMode: (mode: EngineMode) => Promise<void>;
@@ -52,6 +80,8 @@ interface ConversionContextValue {
   presetFilterSource: string | null;
   presetFilterTarget: string | null;
   setPresetShortcut: (source: string | null, target: string | null) => void;
+  advancedSettings: AdvancedSettings;
+  setAdvancedSettings: (patch: Partial<AdvancedSettings>) => void;
 }
 
 const ConversionContext = createContext<ConversionContextValue | null>(null);
@@ -66,6 +96,11 @@ export function ConversionProvider({ children }: { children: React.ReactNode }) 
   const [favorites, setFavorites] = useState<FavoriteItem[]>([]);
   const [presetFilterSource, setPresetFilterSource] = useState<string | null>(null);
   const [presetFilterTarget, setPresetFilterTarget] = useState<string | null>(null);
+  const [advancedSettings, setAdvancedSettingsState] = useState<AdvancedSettings>(DEFAULT_ADVANCED_SETTINGS);
+
+  const setAdvancedSettings = (patch: Partial<AdvancedSettings>) => {
+    setAdvancedSettingsState((prev) => ({ ...prev, ...patch }));
+  };
 
   const refreshCapabilities = useCallback(async (modeOverride?: EngineMode) => {
     const mode = modeOverride ?? engineMode;
@@ -226,6 +261,8 @@ export function ConversionProvider({ children }: { children: React.ReactNode }) 
         presetFilterSource,
         presetFilterTarget,
         setPresetShortcut,
+        advancedSettings,
+        setAdvancedSettings,
       }}
     >
       {children}

@@ -1,6 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import React, { useState } from "react";
+import React from "react";
 import {
   ActivityIndicator,
   Platform,
@@ -14,56 +14,38 @@ import {
   ViewStyle,
 } from "react-native";
 
-import { COLORS, FONT, RADIUS } from "@/theme/design";
+import { useTheme } from "@/context/ThemeContext";
+import { FONT, RADIUS } from "@/theme/design";
 
 /**
- * Clean white bordered card matching `.c` from ConvertX_UI_redesign.html.
+ * `.card` — background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 10px 16px;
  */
 export function Card({
   children,
   style,
-  padding = 14,
-  paddingVertical,
-  variant = "surface",
+  paddingHorizontal = 16,
+  paddingVertical = 10,
+  padding,
+  variant = "card",
 }: {
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
-  padding?: number;
+  paddingHorizontal?: number;
   paddingVertical?: number;
-  variant?: "surface" | "hero" | "soft" | "warning" | "danger";
+  padding?: number;
+  variant?: "card" | "soft";
 }) {
-  const bg =
-    variant === "hero"
-      ? COLORS.hero
-      : variant === "soft"
-        ? COLORS.soft
-        : variant === "warning"
-          ? COLORS.warningSoft
-          : variant === "danger"
-            ? COLORS.dangerSoft
-            : COLORS.surface;
-
-  const borderColor =
-    variant === "hero"
-      ? COLORS.hero
-      : variant === "soft"
-        ? COLORS.soft
-        : variant === "warning"
-          ? COLORS.warningBorder
-          : variant === "danger"
-            ? COLORS.dangerBorder
-            : COLORS.border;
-
+  const { colors } = useTheme();
   return (
     <View
       style={[
         {
-          backgroundColor: bg,
-          borderColor,
-          borderWidth: 1,
-          borderRadius: RADIUS.card,
-          paddingHorizontal: padding,
-          paddingVertical: paddingVertical !== undefined ? paddingVertical : padding,
+          backgroundColor: variant === "soft" ? colors.soft : colors.card,
+          borderColor: variant === "soft" ? colors.soft : colors.line,
+          borderWidth: variant === "soft" ? 0 : 1,
+          borderRadius: variant === "soft" ? RADIUS.hero : RADIUS.card,
+          paddingHorizontal: padding !== undefined ? padding : paddingHorizontal,
+          paddingVertical: padding !== undefined ? padding : paddingVertical,
         },
         style,
       ]}
@@ -74,19 +56,22 @@ export function Card({
 }
 
 /**
- * 2-column grid tile matching `.t` from ConvertX_UI_redesign.html.
+ * `.tile` — background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 11px 14px;
  */
 export function GridTile({
   title,
   subtitle,
   onPress,
   style,
+  centered = false,
 }: {
   title: string;
   subtitle?: string;
   onPress: () => void;
   style?: StyleProp<ViewStyle>;
+  centered?: boolean;
 }) {
+  const { colors } = useTheme();
   return (
     <Pressable
       onPress={() => {
@@ -95,15 +80,15 @@ export function GridTile({
       }}
       style={({ pressed }) => [
         {
-          backgroundColor: pressed ? COLORS.soft : COLORS.surface,
-          borderColor: pressed ? COLORS.primary : COLORS.border,
+          backgroundColor: pressed ? colors.soft : colors.card,
+          borderColor: pressed ? colors.acc : colors.line,
           borderWidth: 1,
           borderRadius: RADIUS.tile,
-          paddingVertical: 10,
-          paddingHorizontal: 12,
-          minHeight: 56,
+          paddingVertical: 11,
+          paddingHorizontal: 14,
+          minHeight: 44,
           justifyContent: "center",
-          alignItems: "flex-start",
+          alignItems: centered ? "center" : "flex-start",
         },
         style,
       ]}
@@ -111,9 +96,9 @@ export function GridTile({
       <Text
         style={{
           fontFamily: FONT.semibold,
-          fontSize: 13,
-          color: COLORS.text,
-          lineHeight: 18,
+          fontSize: 14,
+          color: colors.text,
+          lineHeight: 19,
         }}
         numberOfLines={1}
       >
@@ -123,9 +108,9 @@ export function GridTile({
         <Text
           style={{
             fontFamily: FONT.regular,
-            fontSize: 12,
-            color: COLORS.muted,
-            lineHeight: 16,
+            fontSize: 12.5,
+            color: colors.mute,
+            lineHeight: 17,
             marginTop: 1,
           }}
           numberOfLines={1}
@@ -138,55 +123,25 @@ export function GridTile({
 }
 
 /**
- * Button matching `.p` (primary), `.q` (soft), `white` (hero CTA), `danger`, and `ghost`.
+ * `.btn` — background: var(--acc); color: var(--on); border-radius: 14px; min-height: 52px; padding: 0 20px;
  */
 export function AppButton({
   label,
   onPress,
   variant = "primary",
-  icon,
   disabled = false,
   loading = false,
-  compact = false,
   style,
 }: {
   label: string;
   onPress: () => void;
-  variant?: "primary" | "soft" | "white" | "outline" | "danger" | "ghost";
-  icon?: keyof typeof Feather.glyphMap;
+  variant?: "primary" | "chip" | "selected";
   disabled?: boolean;
   loading?: boolean;
-  compact?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
-  const getBg = (pressed: boolean) => {
-    if (variant === "primary") return pressed ? COLORS.primaryPressed : COLORS.primary;
-    if (variant === "soft") return pressed ? COLORS.softPressed : COLORS.soft;
-    if (variant === "white") return pressed ? COLORS.soft : COLORS.white;
-    if (variant === "outline") return pressed ? COLORS.soft : COLORS.surface;
-    if (variant === "danger") return pressed ? COLORS.dangerSoft : COLORS.dangerSoft;
-    return "transparent";
-  };
-
-  const fg =
-    variant === "primary"
-      ? COLORS.white
-      : variant === "white"
-        ? COLORS.hero
-        : variant === "soft"
-          ? COLORS.primary
-          : variant === "danger"
-            ? COLORS.danger
-            : variant === "ghost"
-              ? COLORS.danger
-              : COLORS.text;
-
-  const borderColor =
-    variant === "outline"
-      ? COLORS.border
-      : variant === "danger"
-        ? COLORS.dangerBorder
-        : "transparent";
+  const { colors } = useTheme();
+  const isFilled = variant === "primary" || variant === "selected";
 
   return (
     <Pressable
@@ -197,130 +152,54 @@ export function AppButton({
       }}
       style={({ pressed }) => [
         {
-          backgroundColor: getBg(pressed),
-          borderColor,
-          borderWidth: variant === "outline" || variant === "danger" ? 1 : 0,
-          borderRadius: RADIUS.button,
-          minHeight: 44,
-          paddingHorizontal: compact ? 12 : 16,
-          paddingVertical: compact ? 8 : 11,
-          flexDirection: "row",
+          backgroundColor: isFilled ? colors.acc : pressed ? colors.soft : colors.card,
+          borderColor: isFilled ? colors.acc : colors.line,
+          borderWidth: variant === "chip" ? 1 : 0,
+          borderRadius: variant === "primary" ? RADIUS.button : RADIUS.chip,
+          minHeight: variant === "primary" ? 52 : 44,
+          paddingHorizontal: variant === "primary" ? 20 : 14,
           alignItems: "center",
           justifyContent: "center",
-          gap: 6,
-          opacity: disabled ? 0.5 : 1,
+          opacity: disabled ? 0.5 : pressed && isFilled ? 0.88 : 1,
         },
         style,
       ]}
     >
       {loading ? (
-        <ActivityIndicator color={fg} size="small" />
+        <ActivityIndicator color={isFilled ? colors.on : colors.text} size="small" />
       ) : (
-        <>
-          {icon ? <Feather name={icon} size={compact ? 14 : 16} color={fg} /> : null}
-          <Text
-            style={{
-              fontFamily: FONT.semibold,
-              fontSize: 13,
-              color: fg,
-              lineHeight: 18,
-            }}
-            numberOfLines={1}
-          >
-            {label}
-          </Text>
-        </>
+        <Text
+          style={{
+            fontFamily: FONT.semibold,
+            fontSize: 14,
+            color: isFilled ? colors.on : colors.text,
+          }}
+          numberOfLines={1}
+        >
+          {label}
+        </Text>
       )}
     </Pressable>
   );
 }
 
 /**
- * Search / text input matching the `.c` input style in ConvertX_UI_redesign.html.
- */
-export function AppInput({
-  icon,
-  onClear,
-  containerStyle,
-  style,
-  onFocus,
-  onBlur,
-  ...props
-}: TextInputProps & {
-  icon?: keyof typeof Feather.glyphMap;
-  onClear?: () => void;
-  containerStyle?: StyleProp<ViewStyle>;
-}) {
-  const [focused, setFocused] = useState(false);
-
-  return (
-    <View
-      style={[
-        {
-          flexDirection: "row",
-          alignItems: props.multiline ? "flex-start" : "center",
-          backgroundColor: COLORS.surface,
-          borderRadius: RADIUS.card,
-          borderWidth: 1,
-          borderColor: focused ? COLORS.primary : COLORS.border,
-          paddingHorizontal: 14,
-          paddingVertical: props.multiline ? 12 : 0,
-          minHeight: props.multiline ? 112 : 46,
-          gap: 8,
-        },
-        containerStyle,
-      ]}
-    >
-      {icon ? (
-        <Feather name={icon} size={16} color={focused ? COLORS.primary : COLORS.muted} />
-      ) : null}
-      <TextInput
-        {...props}
-        placeholderTextColor={COLORS.muted}
-        onFocus={(e) => {
-          setFocused(true);
-          onFocus?.(e);
-        }}
-        onBlur={(e) => {
-          setFocused(false);
-          onBlur?.(e);
-        }}
-        style={[
-          {
-            flex: 1,
-            fontFamily: FONT.regular,
-            fontSize: 13,
-            color: COLORS.text,
-            paddingVertical: props.multiline ? 0 : 12,
-          },
-          style,
-        ]}
-      />
-      {onClear && props.value ? (
-        <TouchableOpacity onPress={onClear} hitSlop={8}>
-          <Feather name="x-circle" size={16} color={COLORS.muted} />
-        </TouchableOpacity>
-      ) : null}
-    </View>
-  );
-}
-
-/**
- * Filter / option chip matching `.p` (active) and `.q` (inactive) from the HTML redesign.
+ * `.chip` / `.chip.sel`
  */
 export function Chip({
   label,
   active = false,
   onPress,
-  icon,
   style,
+  compact = false,
 }: {
   label: string;
   active?: boolean;
   onPress: () => void;
-  icon?: keyof typeof Feather.glyphMap;
   style?: StyleProp<ViewStyle>;
+  compact?: boolean;
 }) {
+  const { colors } = useTheme();
   return (
     <Pressable
       onPress={() => {
@@ -330,29 +209,22 @@ export function Chip({
       style={({ pressed }) => [
         {
           minHeight: 44,
-          paddingHorizontal: 14,
-          borderRadius: RADIUS.button,
-          backgroundColor: active
-            ? pressed
-              ? COLORS.primaryPressed
-              : COLORS.primary
-            : pressed
-              ? COLORS.softPressed
-              : COLORS.soft,
-          flexDirection: "row",
+          paddingHorizontal: compact ? 4 : 14,
+          borderRadius: RADIUS.chip,
+          borderWidth: 1,
+          borderColor: active ? colors.acc : colors.line,
+          backgroundColor: active ? colors.acc : pressed ? colors.soft : colors.card,
           alignItems: "center",
           justifyContent: "center",
-          gap: 6,
         },
         style,
       ]}
     >
-      {icon ? <Feather name={icon} size={13} color={active ? COLORS.white : COLORS.primary} /> : null}
       <Text
         style={{
           fontFamily: FONT.semibold,
-          fontSize: 13,
-          color: active ? COLORS.white : COLORS.primary,
+          fontSize: compact ? 13 : 14,
+          color: active ? colors.on : colors.text,
         }}
         numberOfLines={1}
       >
@@ -363,9 +235,63 @@ export function Chip({
 }
 
 /**
- * Toggle switch matching Settings switches in ConvertX_UI_redesign.html.
+ * Search / filter input — height: 48px; border-radius: 14px; border: 1px solid var(--line); background: var(--card);
  */
-export function ToggleSwitch({
+export function AppInput({
+  onClear,
+  containerStyle,
+  style,
+  ...props
+}: TextInputProps & {
+  onClear?: () => void;
+  containerStyle?: StyleProp<ViewStyle>;
+}) {
+  const { colors } = useTheme();
+  return (
+    <View
+      style={[
+        {
+          flexDirection: "row",
+          alignItems: props.multiline ? "flex-start" : "center",
+          backgroundColor: colors.card,
+          borderRadius: RADIUS.input,
+          borderWidth: 1,
+          borderColor: colors.line,
+          paddingHorizontal: 16,
+          paddingVertical: props.multiline ? 12 : 0,
+          minHeight: props.multiline ? 112 : 48,
+          gap: 8,
+        },
+        containerStyle,
+      ]}
+    >
+      <TextInput
+        {...props}
+        placeholderTextColor={colors.mute}
+        style={[
+          {
+            flex: 1,
+            fontFamily: FONT.regular,
+            fontSize: 14,
+            color: colors.text,
+            paddingVertical: props.multiline ? 0 : 12,
+          },
+          style,
+        ]}
+      />
+      {onClear && props.value ? (
+        <TouchableOpacity onPress={onClear} hitSlop={8}>
+          <Feather name="x-circle" size={16} color={colors.mute} />
+        </TouchableOpacity>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * Checkbox matching Settings checkboxes (22×22, accent-color: var(--acc))
+ */
+export function CheckBox({
   value,
   onValueChange,
   accessibilityLabel,
@@ -374,77 +300,29 @@ export function ToggleSwitch({
   onValueChange: (next: boolean) => void;
   accessibilityLabel?: string;
 }) {
+  const { colors } = useTheme();
   return (
     <Pressable
-      role="switch"
-      accessibilityRole="switch"
+      accessibilityRole="checkbox"
       accessibilityState={{ checked: value }}
       accessibilityLabel={accessibilityLabel}
       onPress={() => {
         if (Platform.OS !== "web") Haptics.selectionAsync().catch(() => {});
         onValueChange(!value);
       }}
-      hitSlop={8}
+      hitSlop={10}
       style={{
-        width: 48,
-        height: 28,
-        borderRadius: RADIUS.button,
-        backgroundColor: value ? COLORS.primary : COLORS.soft,
-        paddingHorizontal: 4,
+        width: 22,
+        height: 22,
+        borderRadius: 5,
+        borderWidth: value ? 0 : 1.5,
+        borderColor: colors.line,
+        backgroundColor: value ? colors.acc : colors.card,
+        alignItems: "center",
         justifyContent: "center",
-        alignItems: value ? "flex-end" : "flex-start",
       }}
     >
-      <View
-        style={{
-          width: 20,
-          height: 20,
-          borderRadius: 10,
-          backgroundColor: value ? COLORS.white : COLORS.muted,
-        }}
-      />
+      {value ? <Feather name="check" size={15} color={colors.on} /> : null}
     </Pressable>
   );
-}
-
-/**
- * Status / compact pill badge matching `● On-device` in the HTML header.
- */
-export function StatusPill({
-  label,
-  dotColor = COLORS.primary,
-  onPress,
-}: {
-  label: string;
-  dotColor?: string;
-  onPress?: () => void;
-}) {
-  const inner = (
-    <View
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 6,
-        backgroundColor: COLORS.soft,
-        borderRadius: RADIUS.button,
-        paddingHorizontal: 12,
-        paddingVertical: 8,
-        minHeight: 34,
-      }}
-    >
-      <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: dotColor }} />
-      <Text style={{ fontFamily: FONT.semibold, fontSize: 13, color: COLORS.primary }}>
-        {label}
-      </Text>
-    </View>
-  );
-
-  if (onPress) {
-    return (
-      <TouchableOpacity activeOpacity={0.8} onPress={onPress}>
-        {inner}
-      </TouchableOpacity>
-    );
-  }
-  return inner;
 }

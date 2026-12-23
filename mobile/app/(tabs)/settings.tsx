@@ -4,11 +4,12 @@ import React, { useEffect, useState } from "react";
 import { Platform, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { AppButton, AppInput, Card, Chip, ToggleSwitch } from "@/components/UI";
+import { AppButton, AppInput, Card, CheckBox, Chip } from "@/components/UI";
 import { useConversion } from "@/context/ConversionContext";
+import { ThemeMode, useTheme } from "@/context/ThemeContext";
 import { checkHealth, getApiBaseUrl, setApiBaseUrl } from "@/services/api";
 import { clearTempCache, getStorageUsageBytes } from "@/services/localStorage";
-import { COLORS, FONT, RADIUS, SPACE } from "@/theme/design";
+import { FONT, RADIUS, SPACE } from "@/theme/design";
 import { formatBytes } from "@/utils/format";
 import {
   AiModelStatus,
@@ -23,6 +24,7 @@ const PREF_CLEANUP_KEY = "convertx_pref_auto_cleanup";
 const PREF_NOTIFY_KEY = "convertx_pref_notifications";
 
 export default function SettingsScreen() {
+  const { colors, mode, setMode } = useTheme();
   const { engineMode, setEngineMode, refreshCapabilities } = useConversion();
 
   const [apiUrl, setApiUrl] = useState("");
@@ -95,7 +97,7 @@ export default function SettingsScreen() {
     try {
       await deleteAiModel();
       await refreshAiStatus();
-      setAiMsg("AI model deleted to free storage.");
+      setAiMsg("AI model deleted.");
     } finally {
       setAiBusy(false);
     }
@@ -109,7 +111,7 @@ export default function SettingsScreen() {
       setEngines(h.engines || {});
       setSavedNotice("Connected to cloud backend!");
     } catch {
-      setSavedNotice("Saved, but cloud server is currently unreachable.");
+      setSavedNotice("Saved, but cloud server is unreachable.");
     }
     setTimeout(() => setSavedNotice(""), 3500);
   };
@@ -120,7 +122,7 @@ export default function SettingsScreen() {
     if (Platform.OS !== "web") {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     }
-    setSavedNotice("Temporary cache cleared.");
+    setSavedNotice("Cache cleared.");
     setTimeout(() => setSavedNotice(""), 2500);
   };
 
@@ -132,39 +134,43 @@ export default function SettingsScreen() {
         : 0;
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.bg }} edges={["top"]}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={["top"]}>
       <ScrollView
         contentContainerStyle={{
-          paddingHorizontal: SPACE.screenX,
-          paddingTop: 12,
-          paddingBottom: 28,
+          paddingTop: SPACE.pageTop,
+          paddingHorizontal: SPACE.pageX,
+          paddingBottom: SPACE.pageBottom,
           gap: SPACE.gap,
         }}
         showsVerticalScrollIndicator={false}
       >
-        <Text style={{ fontFamily: FONT.bold, fontSize: 26, lineHeight: 32, letterSpacing: -0.4, color: COLORS.text }}>
+        <Text style={{ fontFamily: FONT.extrabold, fontSize: 28, lineHeight: 34, color: colors.text }}>
           Settings
         </Text>
 
-        {/* Profile Card */}
-        <Card padding={14} paddingVertical={4}>
-          <View style={{ minHeight: 54, justifyContent: "center", paddingVertical: 8 }}>
-            <Text style={{ fontFamily: FONT.semibold, fontSize: 13, color: COLORS.text }}>
-              On-device profile
-            </Text>
-            <Text style={{ fontFamily: FONT.regular, fontSize: 12, color: COLORS.muted, marginTop: 2 }}>
-              No sign-in. Files stay on your phone.
-            </Text>
-          </View>
-        </Card>
-
-        {/* Conversion Mode */}
-        <Text style={{ fontFamily: FONT.bold, fontSize: 15, color: COLORS.text }}>
-          Conversion mode
+        {/* Appearance: System / Light / Dark */}
+        <Text style={{ fontFamily: FONT.extrabold, fontSize: 15, color: colors.text, marginTop: 6 }}>
+          Appearance
         </Text>
-        <View style={{ flexDirection: "row", gap: 8 }}>
+        <View style={{ flexDirection: "row", gap: SPACE.segGap }}>
+          {(["system", "light", "dark"] as ThemeMode[]).map((m) => (
+            <Chip
+              key={m}
+              label={m.charAt(0).toUpperCase() + m.slice(1)}
+              active={mode === m}
+              onPress={() => setMode(m)}
+              style={{ flex: 1 }}
+            />
+          ))}
+        </View>
+
+        {/* Where files convert */}
+        <Text style={{ fontFamily: FONT.extrabold, fontSize: 15, color: colors.text, marginTop: 6 }}>
+          Where files convert
+        </Text>
+        <View style={{ flexDirection: "row", gap: SPACE.segGap }}>
           <Chip
-            label="On-device"
+            label="On this phone"
             active={engineMode === "local"}
             onPress={() => setEngineMode("local")}
             style={{ flex: 1 }}
@@ -178,21 +184,21 @@ export default function SettingsScreen() {
         </View>
 
         {/* Storage */}
-        <Text style={{ fontFamily: FONT.bold, fontSize: 15, color: COLORS.text }}>
+        <Text style={{ fontFamily: FONT.extrabold, fontSize: 15, color: colors.text, marginTop: 6 }}>
           Storage
         </Text>
-        <Card padding={14}>
-          <Text style={{ fontFamily: FONT.bold, fontSize: 15, color: COLORS.text }}>
+        <Card>
+          <Text style={{ fontFamily: FONT.semibold, fontSize: 14, color: colors.text }}>
             {storageStats.totalBytes > 0
               ? `${formatBytes(storageStats.freeBytes)} free of ${formatBytes(storageStats.totalBytes)}`
-              : `App storage used: ${formatBytes(storageStats.outputsBytes + storageStats.tempBytes)}`}
+              : `Saved ${formatBytes(storageStats.outputsBytes)}, temporary ${formatBytes(storageStats.tempBytes)}`}
           </Text>
           <View
             style={{
               height: 8,
               borderRadius: RADIUS.bar,
-              backgroundColor: COLORS.soft,
-              marginVertical: 10,
+              backgroundColor: colors.soft,
+              marginVertical: 8,
               overflow: "hidden",
             }}
           >
@@ -202,117 +208,77 @@ export default function SettingsScreen() {
                   width: `${deviceUsedPct}%`,
                   height: 8,
                   borderRadius: RADIUS.bar,
-                  backgroundColor: COLORS.primary,
+                  backgroundColor: colors.acc,
                 }}
               />
             ) : null}
           </View>
-          <View style={{ minHeight: 54, justifyContent: "center" }}>
-            <Text style={{ fontFamily: FONT.semibold, fontSize: 13, color: COLORS.text }}>
-              Saved outputs
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+            <Text style={{ fontFamily: FONT.regular, fontSize: 12.5, color: colors.mute, flex: 1 }}>
+              {`Saved ${formatBytes(storageStats.outputsBytes)}, temporary ${formatBytes(storageStats.tempBytes)}`}
             </Text>
-            <Text style={{ fontFamily: FONT.regular, fontSize: 12, color: COLORS.muted, marginTop: 2 }}>
-              {formatBytes(storageStats.outputsBytes)}
-            </Text>
-          </View>
-          <View
-            style={{
-              minHeight: 54,
-              flexDirection: "row",
-              justifyContent: "space-between",
-              alignItems: "center",
-              borderTopWidth: 1,
-              borderTopColor: COLORS.divider,
-              gap: 10,
-            }}
-          >
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontFamily: FONT.semibold, fontSize: 13, color: COLORS.text }}>
-                Temp cache
+            <TouchableOpacity onPress={handleClearCache} style={{ minHeight: 44, justifyContent: "center" }}>
+              <Text style={{ fontFamily: FONT.semibold, fontSize: 14, color: colors.acc }}>
+                Clear cache
               </Text>
-              <Text style={{ fontFamily: FONT.regular, fontSize: 12, color: COLORS.muted, marginTop: 2 }}>
-                {formatBytes(storageStats.tempBytes)}
-              </Text>
-            </View>
-            <AppButton label="Clear" variant="soft" compact onPress={handleClearCache} />
+            </TouchableOpacity>
           </View>
         </Card>
 
-        {/* Toggles Card */}
-        <Card padding={14} paddingVertical={4}>
-          <View
-            style={{
-              minHeight: 54,
-              flexDirection: "row",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: 10,
-              paddingVertical: 8,
-            }}
+        {/* Auto-clean & Notifications Checkboxes */}
+        <Card>
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => toggleAutoCleanup(!autoCleanup)}
+            style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", minHeight: 52, gap: 12 }}
           >
             <View style={{ flex: 1 }}>
-              <Text style={{ fontFamily: FONT.semibold, fontSize: 13, color: COLORS.text }}>
+              <Text style={{ fontFamily: FONT.semibold, fontSize: 14, color: colors.text }}>
                 Auto-clean temp files
               </Text>
-              <Text style={{ fontFamily: FONT.regular, fontSize: 12, color: COLORS.muted, marginTop: 2 }}>
+              <Text style={{ fontFamily: FONT.regular, fontSize: 12.5, color: colors.mute }}>
                 Older than 2 hours
               </Text>
             </View>
-            <ToggleSwitch
+            <CheckBox
               value={autoCleanup}
               onValueChange={toggleAutoCleanup}
-              accessibilityLabel="Auto-clean"
+              accessibilityLabel="Auto-clean temp files"
             />
-          </View>
-          <View
-            style={{
-              minHeight: 54,
-              flexDirection: "row",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: 10,
-              paddingVertical: 8,
-              borderTopWidth: 1,
-              borderTopColor: COLORS.divider,
-            }}
+          </TouchableOpacity>
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => toggleNotifications(!notificationsEnabled)}
+            style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", minHeight: 52, gap: 12 }}
           >
             <View style={{ flex: 1 }}>
-              <Text style={{ fontFamily: FONT.semibold, fontSize: 13, color: COLORS.text }}>
+              <Text style={{ fontFamily: FONT.semibold, fontSize: 14, color: colors.text }}>
                 Notifications
               </Text>
-              <Text style={{ fontFamily: FONT.regular, fontSize: 12, color: COLORS.muted, marginTop: 2 }}>
+              <Text style={{ fontFamily: FONT.regular, fontSize: 12.5, color: colors.mute }}>
                 When background jobs finish
               </Text>
             </View>
-            <ToggleSwitch
+            <CheckBox
               value={notificationsEnabled}
               onValueChange={toggleNotifications}
               accessibilityLabel="Notifications"
             />
-          </View>
+          </TouchableOpacity>
         </Card>
 
-        {/* AI Model Card */}
-        <Card padding={14} paddingVertical={4}>
-          <View
-            style={{
-              minHeight: 54,
-              flexDirection: "row",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: 10,
-              paddingVertical: 8,
-            }}
-          >
+        {/* Background remover AI model */}
+        <Card>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
             <View style={{ flex: 1 }}>
-              <Text style={{ fontFamily: FONT.semibold, fontSize: 13, color: COLORS.text }}>
-                Background removal model
+              <Text style={{ fontFamily: FONT.semibold, fontSize: 14, color: colors.text }}>
+                Background remover
               </Text>
-              <Text style={{ fontFamily: FONT.regular, fontSize: 12, color: COLORS.muted, marginTop: 2 }}>
+              <Text style={{ fontFamily: FONT.regular, fontSize: 12.5, color: colors.mute }}>
                 {aiStatus?.downloaded
-                  ? `Installed · U2-Netp · ${formatBytes(aiStatus.sizeBytes)}`
+                  ? `Installed, ${formatBytes(aiStatus.sizeBytes)}`
                   : isAiModuleAvailable
-                    ? "Optional · U2-Netp · 4.6 MB"
+                    ? "Optional, 4.6 MB"
                     : "Requires Android APK"}
               </Text>
             </View>
@@ -320,25 +286,26 @@ export default function SettingsScreen() {
               <TouchableOpacity
                 disabled={aiBusy}
                 onPress={handleDeleteModel}
-                style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8 }}
+                style={{ minHeight: 44, justifyContent: "center" }}
               >
-                <Text style={{ fontFamily: FONT.semibold, fontSize: 13, color: COLORS.danger }}>
+                <Text style={{ fontFamily: FONT.semibold, fontSize: 14, color: colors.bad }}>
                   Delete
                 </Text>
               </TouchableOpacity>
             ) : (
-              <AppButton
-                label="Download"
-                variant="soft"
-                compact
-                loading={aiBusy}
-                disabled={!isAiModuleAvailable}
+              <TouchableOpacity
+                disabled={aiBusy || !isAiModuleAvailable}
                 onPress={handleDownloadModel}
-              />
+                style={{ minHeight: 44, justifyContent: "center", opacity: !isAiModuleAvailable ? 0.5 : 1 }}
+              >
+                <Text style={{ fontFamily: FONT.semibold, fontSize: 14, color: colors.acc }}>
+                  {aiBusy ? "Downloading..." : "Download"}
+                </Text>
+              </TouchableOpacity>
             )}
           </View>
           {aiMsg ? (
-            <Text style={{ fontFamily: FONT.regular, fontSize: 12, color: COLORS.primary, paddingBottom: 10 }}>
+            <Text style={{ fontFamily: FONT.regular, fontSize: 12.5, color: colors.acc, marginTop: 4 }}>
               {aiMsg}
             </Text>
           ) : null}
@@ -346,19 +313,18 @@ export default function SettingsScreen() {
 
         {/* Optional Cloud Server URL */}
         {engineMode === "cloud" ? (
-          <Card padding={14}>
+          <Card padding={16}>
             <View style={{ gap: 10 }}>
-              <Text style={{ fontFamily: FONT.bold, fontSize: 15, color: COLORS.text }}>
+              <Text style={{ fontFamily: FONT.semibold, fontSize: 14, color: colors.text }}>
                 Cloud server URL
               </Text>
               <AppInput
-                icon="globe"
                 value={apiUrl}
                 onChangeText={setApiUrl}
                 autoCapitalize="none"
                 placeholder="https://your-convertx-api.example.com"
               />
-              <AppButton label="Save and test" variant="primary" onPress={handleSaveUrl} />
+              <AppButton label="Save and test" onPress={handleSaveUrl} />
               {Object.keys(engines).length > 0 ? (
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                   {Object.entries(engines).map(([name, ok]) => (
@@ -366,8 +332,8 @@ export default function SettingsScreen() {
                       key={name}
                       style={{
                         fontFamily: FONT.semibold,
-                        fontSize: 12,
-                        color: ok ? COLORS.primary : COLORS.danger,
+                        fontSize: 12.5,
+                        color: ok ? colors.acc : colors.bad,
                       }}
                     >
                       {ok ? "✓" : "✕"} {name}
@@ -380,12 +346,12 @@ export default function SettingsScreen() {
         ) : null}
 
         {savedNotice ? (
-          <Text style={{ fontFamily: FONT.semibold, fontSize: 12, color: COLORS.primary, textAlign: "center" }}>
+          <Text style={{ fontFamily: FONT.semibold, fontSize: 12.5, color: colors.acc, textAlign: "center" }}>
             {savedNotice}
           </Text>
         ) : null}
 
-        <Text style={{ fontFamily: FONT.regular, fontSize: 12, color: COLORS.muted, textAlign: "center", paddingTop: 4 }}>
+        <Text style={{ fontFamily: FONT.regular, fontSize: 12.5, color: colors.mute, textAlign: "center", marginTop: 4 }}>
           ConvertX v1.0.0
         </Text>
       </ScrollView>
