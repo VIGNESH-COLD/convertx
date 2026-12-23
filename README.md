@@ -16,15 +16,66 @@ An optional self-hosted **Python FastAPI** backend is also included in `backend/
 
 The app follows the supplied ConvertX redesign: Plus Jakarta Sans, red accents,
 light and dark themes, and Home, Convert, Tools, History, and Settings navigation.
-These captures show the running Expo web preview at 390 × 844; native conversion
-engines require the Android APK.
+These captures are from the running **Android APK** on BlueStacks (`Pie64`, Android 9).
 
-| Light | Dark |
-| --- | --- |
-| ![ConvertX home in light mode](docs/previews/home-light.png) | ![ConvertX home in dark mode](docs/previews/home-dark.png) |
+| Home (Light) | Convert + GIF Options | Tools | History |
+| --- | --- | --- | --- |
+| ![ConvertX home in light mode](docs/previews/home-light.png) | ![ConvertX convert screen with GIF options](docs/previews/convert.png) | ![ConvertX tools screen](docs/previews/tools-light.png) | ![ConvertX history screen](docs/previews/history-light.png) |
 
 To run the UI locally, use `cd mobile`, `npm ci --legacy-peer-deps`, then `npm run web`.
 Use the standalone APK for on-device conversion; Expo Go does not include the four custom native modules.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart TB
+  subgraph UI["Mobile App — React Native + Expo Router"]
+    Tabs["Tabs: Home · Convert · Tools · History · Settings"]
+    Flows["Modals & Screens: Advanced · Configure · Progress · Result"]
+  end
+
+  subgraph Core["TypeScript Core & Services"]
+    Caps["capabilities.ts (247 offline pairs)"]
+    Valid["fileValidation.ts (magic-byte checks)"]
+    Orch["localConverters orchestrator"]
+    Store["localStorage & preferences"]
+  end
+
+  subgraph Native["4 Custom Kotlin Native Modules (100% Offline)"]
+    Media["convertx-media — FFmpeg 7.1.5 · Media3 · AndroidSVG"]
+    Pdf["convertx-pdf — PDFBox-Android · PdfRenderer"]
+    Arch["convertx-archive — Commons Compress · XZ · Junrar"]
+    Ai["convertx-ai — ONNX Runtime (u2netp.onnx)"]
+  end
+
+  subgraph Device["Android Device"]
+    FS["Document Picker / SAF / Cache"]
+    Hist["Local History & Saved Files"]
+  end
+
+  subgraph Opt["Optional Self-Hosted Backend (backend/)"]
+    API["FastAPI + Celery + Redis + PostgreSQL + R2"]
+  end
+
+  Tabs --> Flows
+  Flows --> Caps
+  Flows --> Valid
+  Flows --> Orch
+  Orch --> Media
+  Orch --> Pdf
+  Orch --> Arch
+  Orch --> Ai
+  Media --> FS
+  Pdf --> FS
+  Arch --> FS
+  Ai --> FS
+  Store --> Hist
+  Orch --> Store
+```
+
+*The mobile app executes all conversions locally inside the four Kotlin native modules — the `backend/` service is optional and not required by the Android APK.*
 
 ---
 
