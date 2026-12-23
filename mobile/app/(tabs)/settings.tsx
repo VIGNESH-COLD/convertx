@@ -23,6 +23,7 @@ import {
   isAiModuleAvailable,
   subscribeAiProgress,
 } from "../../modules/convertx-ai";
+import mobilePackage from "../../package.json";
 
 export default function SettingsScreen() {
   const { colors, mode, setMode } = useTheme();
@@ -273,7 +274,7 @@ export default function SettingsScreen() {
         ) : null}
 
         <Text style={{ fontFamily: FONT.regular, fontSize: 12.5, color: colors.mute, textAlign: "center", marginTop: 4 }}>
-          ConvertX v{Constants.expoConfig?.version ?? "1.0.8"}
+          ConvertX v{Constants.expoConfig?.version ?? mobilePackage.version}
         </Text>
       </ScrollView>
     </SafeAreaView>

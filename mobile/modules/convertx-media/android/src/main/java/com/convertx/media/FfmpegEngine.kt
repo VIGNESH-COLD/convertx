@@ -92,6 +92,49 @@ object FfmpegEngine {
     }
   }
 
+  private fun hasAudioStream(inputPath: String): Boolean? {
+    val retriever = MediaMetadataRetriever()
+    return try {
+      retriever.setDataSource(inputPath)
+      when (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO)) {
+        "yes" -> true
+        "no" -> false
+        else -> null
+      }
+    } catch (_: Exception) {
+      null
+    } finally {
+      try {
+        retriever.release()
+      } catch (_: Exception) {
+      }
+    }
+  }
+
+  private fun verifyDecodedFrame(outputFile: File) {
+    if (Thread.currentThread().isInterrupted) {
+      outputFile.delete()
+      throw InterruptedException("Conversion cancelled.")
+    }
+    try {
+      runSession(
+        arrayOf(
+          "-v", "error", "-xerror", "-i", outputFile.absolutePath,
+          "-map", "0:v:0", "-frames:v", "1", "-f", "null", "-"
+        ),
+        0L,
+        { _, _ -> },
+        "Checking WebM"
+      )
+    } catch (error: Exception) {
+      outputFile.delete()
+      if (error.message?.contains("matches no streams", ignoreCase = true) == true) {
+        throw RuntimeException("This file does not contain a video stream to encode as WebM.", error)
+      }
+      throw error
+    }
+  }
+
   private fun runSession(
     args: Array<String>,
     totalDurationMs: Long,
@@ -100,7 +143,6 @@ object FfmpegEngine {
   ) {
     val latch = CountDownLatch(1)
     val finishedRef = AtomicReference<FFmpegSession?>(null)
-    val startMs = System.currentTimeMillis()
 
     val session = FFmpegKit.executeWithArgumentsAsync(
       args,
@@ -113,11 +155,7 @@ object FfmpegEngine {
       { stats ->
         if (totalDurationMs > 0) {
           val pct = ((stats.time.toDouble() / totalDurationMs.toDouble()) * 96.0).coerceIn(1.0, 96.0)
-          val elapsedSec = ((System.currentTimeMillis() - startMs) / 1000.0).coerceAtLeast(0.1)
-          val eta = if (pct > 5.0) (elapsedSec * (100.0 - pct) / pct) else -1.0
           onProgress(pct, "$stageLabel (${pct.toInt()}%)")
-          // unused eta here, emitted via caller message
-          val _unused = eta
         } else {
           onProgress(50.0, stageLabel)
         }
@@ -132,7 +170,11 @@ object FfmpegEngine {
       throw InterruptedException("Conversion cancelled.")
     }
     if (!ReturnCode.isSuccess(rc)) {
-      val logs = done?.failStackTrace ?: done?.allLogsAsString?.takeLast(600) ?: "Unknown FFmpeg error"
+      val fullLogs = done?.allLogsAsString.orEmpty()
+      if (Regex("""Output file(?:\s+#\d+)?\s+does not contain any stream""", RegexOption.IGNORE_CASE).containsMatchIn(fullLogs)) {
+        throw RuntimeException("This file does not contain an audio track to extract.")
+      }
+      val logs = done?.failStackTrace ?: fullLogs.takeLast(600).ifBlank { "Unknown FFmpeg error" }
       throw RuntimeException("FFmpeg conversion failed: ${logs.trim()}")
     }
   }
@@ -187,6 +229,9 @@ object FfmpegEngine {
     val (inputPath, tempCopy) = resolveReadablePath(context, inputUri)
     try {
       val fmt = targetFormat.lowercase()
+      if (hasAudioStream(inputPath) == false) {
+        throw RuntimeException("This file does not contain an audio track to extract.")
+      }
       val durationMs = probeDurationMs(inputPath)
       val crf = crfForPreset(preset)
       val ab = audioBitrate.ifBlank { if (preset == "high_quality") "192k" else if (preset == "small_size") "96k" else "128k" }
@@ -201,23 +246,18 @@ object FfmpegEngine {
       }
 
       when (fmt) {
-        "mp4", "mov" -> {
+        "mp4", "mov", "mkv" -> {
           args.addAll(listOf("-c:v", "libx264", "-preset", x264PresetFor(preset)))
           if (videoBitrateKbps > 0) {
             args.addAll(listOf("-b:v", "${videoBitrateKbps}k"))
           } else {
             args.addAll(listOf("-crf", crf))
           }
-          args.addAll(listOf("-pix_fmt", "yuv420p", "-movflags", "+faststart", "-c:a", "aac", "-b:a", ab))
-        }
-        "mkv" -> {
-          args.addAll(listOf("-c:v", "libx264", "-preset", x264PresetFor(preset)))
-          if (videoBitrateKbps > 0) {
-            args.addAll(listOf("-b:v", "${videoBitrateKbps}k"))
-          } else {
-            args.addAll(listOf("-crf", crf))
+          args.addAll(listOf("-pix_fmt", "yuv420p"))
+          if (fmt != "mkv") {
+            args.addAll(listOf("-movflags", "+faststart"))
           }
-          args.addAll(listOf("-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", ab))
+          args.addAll(listOf("-c:a", "aac", "-b:a", ab))
         }
         "avi" -> {
           val qScale = when (preset) {
@@ -228,6 +268,7 @@ object FfmpegEngine {
           args.addAll(listOf("-c:v", "mpeg4", "-q:v", qScale, "-c:a", "libmp3lame", "-b:a", ab))
         }
         "webm" -> {
+          // libvpx uses Constrained Quality (CQ) mode: -b:v acts as the upper bitrate ceiling.
           val vp8Crf = when (preset) {
             "high_quality" -> "8"
             "small_size" -> "20"
@@ -263,20 +304,7 @@ object FfmpegEngine {
       runSession(args.toTypedArray(), durationMs, onProgress, "Encoding ${fmt.uppercase()}")
       if (fmt == "webm") {
         onProgress(97.0, "Checking the WebM video...")
-        try {
-          runSession(
-            arrayOf(
-              "-v", "error", "-xerror", "-i", outputFile.absolutePath,
-              "-map", "0:v:0", "-frames:v", "1", "-f", "null", "-"
-            ),
-            0L,
-            { _, _ -> },
-            "Checking WebM"
-          )
-        } catch (error: Exception) {
-          outputFile.delete()
-          throw error
-        }
+        verifyDecodedFrame(outputFile)
       }
       onProgress(100.0, "${fmt.uppercase()} ready")
     } finally {
@@ -371,6 +399,9 @@ object FfmpegEngine {
     val (inputPath, tempCopy) = resolveReadablePath(context, inputUri)
     try {
       val fmt = targetFormat.lowercase()
+      if (hasAudioStream(inputPath) == false) {
+        throw RuntimeException("This file does not contain an audio track to extract.")
+      }
       val durationMs = probeDurationMs(inputPath)
       val defaultAb = when (preset) {
         "high_quality" -> "320k"
@@ -406,14 +437,7 @@ object FfmpegEngine {
 
       args.add(outputFile.absolutePath)
       onProgress(5.0, "Starting FFmpeg audio encoder (${fmt.uppercase()})...")
-      try {
-        runSession(args.toTypedArray(), durationMs, onProgress, "Encoding ${fmt.uppercase()}")
-      } catch (e: RuntimeException) {
-        if (e.message?.contains("Output file does not contain any stream", ignoreCase = true) == true) {
-          throw RuntimeException("This file does not contain an audio track to extract.", e)
-        }
-        throw e
-      }
+      runSession(args.toTypedArray(), durationMs, onProgress, "Encoding ${fmt.uppercase()}")
       onProgress(100.0, "${fmt.uppercase()} ready")
     } finally {
       tempCopy?.delete()

@@ -198,10 +198,8 @@ export default function HomeScreen() {
             <Chip
               key={cat.id}
               label={cat.label}
-              compact
               active={selectedCategory === cat.id}
               onPress={() => setSelectedCategory(cat.id)}
-              style={{ paddingHorizontal: 14, minWidth: 52 }}
             />
           ))}
         </ScrollView>

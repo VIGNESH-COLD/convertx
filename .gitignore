@@ -21,4 +21,3 @@ web-build/
 # Android build outputs
 mobile/android/
 mobile/modules/*/android/build/
-

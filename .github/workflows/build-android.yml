@@ -18,6 +18,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -87,6 +91,11 @@ jobs:
 
       - name: Prepare APK, checksum & release notes
         id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PUBLISH_INPUT: ${{ inputs.publish }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           cp mobile/android/app/build/outputs/apk/release/app-release.apk convertx.apk
           SHA256=$(sha256sum convertx.apk | awk '{print $1}')
@@ -95,7 +104,31 @@ jobs:
           ABIS=$(python3 -c "import zipfile; z=zipfile.ZipFile('convertx.apk'); print(', '.join(sorted({p.split('/')[1] for p in z.namelist() if p.startswith('lib/')})))")
           SHORT_SHA=$(git rev-parse --short HEAD)
           VERSION=$(node -p "require('./mobile/app.json').expo.version")
+          SHOULD_PUBLISH="false"
+          UPDATE_LATEST="false"
+          RELEASE_TAG="v${VERSION}"
+          IS_PRERELEASE="false"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$PUBLISH_INPUT" = "true" ] && [ "$REF" = "refs/heads/main" ]; then
+            SHOULD_PUBLISH="true"
+            UPDATE_LATEST="true"
+          elif [ "$EVENT_NAME" = "push" ] && [[ "$REF" == refs/tags/v* ]]; then
+            if [ "$REF_NAME" != "v${VERSION}" ]; then
+              echo "::error::Tag $REF_NAME does not match mobile/app.json version v${VERSION}"
+              exit 1
+            fi
+            SHOULD_PUBLISH="true"
+            RELEASE_TAG="$REF_NAME"
+            if [[ "$REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              UPDATE_LATEST="true"
+            else
+              IS_PRERELEASE="true"
+            fi
+          fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "should_publish=$SHOULD_PUBLISH" >> "$GITHUB_OUTPUT"
+          echo "update_latest=$UPDATE_LATEST" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=$IS_PRERELEASE" >> "$GITHUB_OUTPUT"
           echo "$SHA256  convertx.apk" > convertx.apk.sha256
           sha256sum -c convertx.apk.sha256
           ls -lh convertx.apk convertx.apk.sha256
@@ -121,7 +154,7 @@ jobs:
           | --- | --- | --- |
           | **Documents & Presentations** | \`PDF → DOCX/DOC/TXT/HTML/RTF/ODT/PPTX/XLSX/PNG/JPG\`, \`DOCX/DOC/EPUB ↔ PDF/TXT/HTML/RTF/ODT\`, \`PPTX/PPT → PDF/JPG/PNG/HTML/TXT\`, \`MD/TXT/HTML → PDF/DOCX/RTF/ODT/HTML/TXT\`, \`XLSX ↔ CSV/JSON/PDF\` | PDFBox-Android, PdfRenderer, \`mammoth\`, \`docx\`, \`cfb\` OLE2, OOXML/ODF/RTF, SheetJS |
           | **Images & Vectors** | \`JPG ↔ PNG ↔ WebP ↔ AVIF ↔ TIFF ↔ BMP ↔ ICO\`, \`HEIC\`, \`GIF → PNG/JPG/WebP/BMP/TIFF/MP4/PDF\`, \`SVG → PNG/JPG/WebP/BMP/ICO/TIFF/PDF\`, \`Images → PDF\` | FFmpeg 7.1 (\`libaom-av1\`, LZW TIFF, ICO), ImageDecoder, AndroidSVG |
-          | **Video & GIF** | \`MP4 ↔ MKV ↔ AVI ↔ MOV ↔ WebM\`, \`Video → GIF\` (palettegen), \`GIF → MP4\`, \`Video → MP3/WAV/AAC/M4A/FLAC/OGG\` | **FFmpeg 7.1.5** (\`libx264\`, \`libx265\`, \`libvpx-vp9\`, \`mpeg4\`, \`libmp3lame\`, \`libvorbis\`, \`libopus\`) + Media3 |
+          | **Video & GIF** | \`MP4 ↔ MKV ↔ AVI ↔ MOV ↔ WebM\`, \`Video → GIF\` (palettegen), \`GIF → MP4\`, \`Video → MP3/WAV/AAC/M4A/FLAC/OGG\` | **FFmpeg 7.1.5** (\`libx264\`, \`libx265\`, \`libvpx\` VP8, \`mpeg4\`, \`libmp3lame\`, \`libvorbis\`, \`libopus\`) + Media3 |
           | **Audio** | \`MP3 ↔ WAV ↔ AAC ↔ FLAC ↔ OGG ↔ M4A\`, \`Audio → MP4\` (waveform cover card) | **FFmpeg 7.1.5** (\`libmp3lame\`, \`libvorbis\`, \`aac\`, \`flac\`, \`pcm_s16le\`) |
           | **Archives** | \`ZIP ↔ 7Z ↔ TAR ↔ TAR.GZ\`, \`RAR4\` read-only extract & convert | Apache Commons Compress + XZ + Junrar 8.1.2 |
           | **Utilities & AI** | PDF Merge / Split / Compress / AES-256 Protect & Unlock, **QR Code (SVG/PNG/JPG)**, JSON ↔ CSV ↔ XML, optional **AI Background Removal** (\`u2netp.onnx\`, 4.6 MB on-demand download) | PDFBox-Android, AndroidSVG, ONNX Runtime 1.22.0 |
@@ -137,13 +170,13 @@ jobs:
           retention-days: 30
 
       - name: Update latest download tag to built commit
-        if: (github.ref == 'refs/heads/main' && inputs.publish) || startsWith(github.ref, 'refs/tags/v')
+        if: steps.meta.outputs.update_latest == 'true'
         run: |
           git tag --force latest "$GITHUB_SHA"
           git push origin refs/tags/latest --force
 
       - name: Publish APK to GitHub Releases (latest)
-        if: (github.ref == 'refs/heads/main' && inputs.publish) || startsWith(github.ref, 'refs/tags/v')
+        if: steps.meta.outputs.update_latest == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
@@ -158,16 +191,16 @@ jobs:
             convertx.apk.sha256
 
       - name: Publish versioned Android release
-        if: (github.ref == 'refs/heads/main' && inputs.publish) || startsWith(github.ref, 'refs/tags/v')
+        if: steps.meta.outputs.should_publish == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.meta.outputs.version }}
+          tag_name: ${{ steps.meta.outputs.release_tag }}
           target_commitish: ${{ github.sha }}
-          name: "ConvertX v${{ steps.meta.outputs.version }} for Android"
+          name: "ConvertX ${{ steps.meta.outputs.release_tag }} for Android"
           body_path: release_notes.md
           draft: false
-          prerelease: false
-          make_latest: "true"
+          prerelease: ${{ steps.meta.outputs.is_prerelease == 'true' }}
+          make_latest: ${{ steps.meta.outputs.update_latest }}
           files: |
             convertx.apk
             convertx.apk.sha256

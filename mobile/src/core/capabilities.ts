@@ -123,7 +123,7 @@ export const LOCAL_CONVERSION_MATRIX: Record<string, string[]> = {
   // Data
   json: ["csv", "xml", "xlsx", "txt"],
   xml: ["json", "csv", "txt"],
-  // Video (Full FFmpeg 7.1.5: libx264, libvpx-vp9, mpeg4, palettegen GIF, audio extraction)
+  // Video (Full FFmpeg 7.1.5: libx264, libvpx VP8, mpeg4, palettegen GIF, audio extraction)
   mp4: ["mkv", "avi", "mov", "webm", "gif", "mp3", "wav", "aac", "m4a", "flac", "ogg", "mp4"],
   mkv: ["mp4", "avi", "mov", "webm", "gif", "mp3", "wav", "aac", "m4a", "flac", "ogg"],
   avi: ["mp4", "mkv", "mov", "webm", "gif", "mp3", "wav", "aac", "m4a", "flac", "ogg"],
