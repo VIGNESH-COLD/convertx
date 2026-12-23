@@ -55,7 +55,7 @@ function ConvertXTabBar({
               target: route.key,
               canPreventDefault: true,
             });
-            if (!isFocused && !event.defaultPrevented) {
+            if (currentRouteName !== route.name && !event.defaultPrevented) {
               navigation.navigate(route.name);
             }
           };
@@ -67,6 +67,7 @@ function ConvertXTabBar({
               key={route.key}
               onPress={onPress}
               accessibilityRole="tab"
+              accessibilityLabel={conf.label}
               accessibilityState={{ selected: isFocused }}
               style={{
                 flex: 1,

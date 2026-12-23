@@ -3,8 +3,25 @@
 A modern, cross-platform mobile application (**React Native + Expo + TypeScript + NativeWind**) that runs **100% offline on Android 24/7** using **4 custom Kotlin native modules** (**AndroidX Media3**, **PDFBox-Android / PdfRenderer**, **Apache Commons Compress + XZ + Junrar**, **ONNX Runtime**), plus an optional self-hosted **Python FastAPI** backend for desktop-grade LibreOffice/FFmpeg/RAR5 conversions.
 
 ### Direct Android Download (No Computer Required)
+- **Version 1.0.1:** https://github.com/VIGNESH-COLD/convertx/releases/tag/v1.0.1
 - **Latest APK (`arm64-v8a`):** https://github.com/VIGNESH-COLD/convertx/releases/download/latest/convertx.apk
 - **Release Notes & SHA-256:** https://github.com/VIGNESH-COLD/convertx/releases/tag/latest
+
+---
+
+## UI Preview
+
+The app follows the supplied ConvertX redesign: Plus Jakarta Sans, red accents,
+light and dark themes, and Home, Tools, History, and Settings navigation.
+These captures show the running Expo web preview at 390 × 844; native conversion
+engines require the Android APK.
+
+| Light | Dark |
+| --- | --- |
+| ![ConvertX home in light mode](docs/previews/home-light.png) | ![ConvertX home in dark mode](docs/previews/home-dark.png) |
+
+To run the UI locally, use `cd mobile`, `npm ci --legacy-peer-deps`, then `npm run web`.
+Use the standalone APK for on-device conversion; Expo Go does not include the four custom native modules.
 
 ---
 

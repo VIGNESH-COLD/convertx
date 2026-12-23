@@ -74,6 +74,7 @@ export function GridTile({
   const { colors } = useTheme();
   return (
     <Pressable
+      accessibilityRole="button"
       onPress={() => {
         if (Platform.OS !== "web") Haptics.selectionAsync().catch(() => {});
         onPress();
@@ -145,6 +146,8 @@ export function AppButton({
 
   return (
     <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled: disabled || loading, busy: loading }}
       disabled={disabled || loading}
       onPress={() => {
         if (Platform.OS !== "web") Haptics.selectionAsync().catch(() => {});
@@ -202,6 +205,8 @@ export function Chip({
   const { colors } = useTheme();
   return (
     <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
       onPress={() => {
         if (Platform.OS !== "web") Haptics.selectionAsync().catch(() => {});
         onPress();
@@ -280,7 +285,7 @@ export function AppInput({
         ]}
       />
       {onClear && props.value ? (
-        <TouchableOpacity onPress={onClear} hitSlop={8}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear search" onPress={onClear} hitSlop={8}>
           <Feather name="x-circle" size={16} color={colors.mute} />
         </TouchableOpacity>
       ) : null}

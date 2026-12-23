@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Haptics from "expo-haptics";
+import Constants from "expo-constants";
 import React, { useEffect, useState } from "react";
 import { Platform, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -352,7 +353,7 @@ export default function SettingsScreen() {
         ) : null}
 
         <Text style={{ fontFamily: FONT.regular, fontSize: 12.5, color: colors.mute, textAlign: "center", marginTop: 4 }}>
-          ConvertX v1.0.0
+          ConvertX v{Constants.expoConfig?.version ?? "1.0.1"}
         </Text>
       </ScrollView>
     </SafeAreaView>

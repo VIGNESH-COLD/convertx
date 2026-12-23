@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import * as SQLite from "expo-sqlite";
+import type * as SQLite from "expo-sqlite";
 import { Platform } from "react-native";
 
 import { ConversionJob, FavoriteItem } from "@/types/api";
@@ -13,6 +13,8 @@ let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 async function getDb(): Promise<SQLite.SQLiteDatabase> {
   if (!dbPromise) {
     dbPromise = (async () => {
+      // The browser uses AsyncStorage below; load SQLite only on native devices.
+      const SQLite: typeof import("expo-sqlite") = require("expo-sqlite");
       const db = await SQLite.openDatabaseAsync(DB_NAME);
       await db.execAsync(`
         PRAGMA journal_mode = WAL;
