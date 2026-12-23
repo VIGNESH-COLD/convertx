@@ -273,7 +273,7 @@ export default function SettingsScreen() {
         ) : null}
 
         <Text style={{ fontFamily: FONT.regular, fontSize: 12.5, color: colors.mute, textAlign: "center", marginTop: 4 }}>
-          ConvertX v{Constants.expoConfig?.version ?? "1.0.1"}
+          ConvertX v{Constants.expoConfig?.version ?? "1.0.7"}
         </Text>
       </ScrollView>
     </SafeAreaView>

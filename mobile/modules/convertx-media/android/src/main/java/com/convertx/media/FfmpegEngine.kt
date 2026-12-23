@@ -236,11 +236,15 @@ object FfmpegEngine {
           args.addAll(
             listOf(
               "-c:v", "libvpx-vp9",
+              "-pix_fmt", "yuv420p",
               "-crf", vp9Crf,
               "-b:v", if (videoBitrateKbps > 0) "${videoBitrateKbps}k" else "0",
-              "-deadline", "realtime",
-              "-cpu-used", "5",
-              "-row-mt", "1",
+              "-deadline", "good",
+              "-cpu-used", "4",
+              "-row-mt", "0",
+              "-auto-alt-ref", "0",
+              "-lag-in-frames", "0",
+              "-g", "30",
               "-c:a", "libopus",
               "-b:a", ab
             )
@@ -252,6 +256,23 @@ object FfmpegEngine {
       args.add(outputFile.absolutePath)
       onProgress(4.0, "Starting FFmpeg (${fmt.uppercase()})...")
       runSession(args.toTypedArray(), durationMs, onProgress, "Encoding ${fmt.uppercase()}")
+      if (fmt == "webm") {
+        onProgress(97.0, "Checking the WebM video...")
+        try {
+          runSession(
+            arrayOf(
+              "-v", "error", "-xerror", "-i", outputFile.absolutePath,
+              "-map", "0:v:0", "-frames:v", "1", "-f", "null", "-"
+            ),
+            0L,
+            { _, _ -> },
+            "Checking WebM"
+          )
+        } catch (error: Exception) {
+          outputFile.delete()
+          throw error
+        }
+      }
       onProgress(100.0, "${fmt.uppercase()} ready")
     } finally {
       tempCopy?.delete()
