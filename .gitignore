@@ -17,3 +17,8 @@ web-build/
 # OS
 .DS_Store
 *.log
+
+# Android build outputs
+mobile/android/
+mobile/modules/*/android/build/
+
