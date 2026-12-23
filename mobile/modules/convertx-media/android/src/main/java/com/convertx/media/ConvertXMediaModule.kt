@@ -1,6 +1,8 @@
 package com.convertx.media
 
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -33,6 +35,7 @@ import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import com.caverock.androidsvg.SVG
@@ -47,11 +50,14 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
+private const val CREATE_OUTPUT_DOCUMENT = 5421
+
 @UnstableApi
 class ConvertXMediaModule : Module() {
   private val mainHandler = Handler(Looper.getMainLooper())
   private var activeTransformer: Transformer? = null
   private var progressRunnable: Runnable? = null
+  private var outputPickerPromise: Promise? = null
   @Volatile private var cancelRequested: Boolean = false
 
   private val context: Context
@@ -324,6 +330,44 @@ class ConvertXMediaModule : Module() {
     Name("ConvertXMedia")
 
     Events("onMediaProgress")
+
+    AsyncFunction("pickOutputDocument") { name: String, mimeType: String, promise: Promise ->
+      check(outputPickerPromise == null) { "A save dialog is already open." }
+      val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+        addCategory(Intent.CATEGORY_OPENABLE)
+        putExtra(Intent.EXTRA_TITLE, name)
+        type = mimeType
+      }
+      val activity = appContext.currentActivity
+        ?: throw CodedException("ERR_ACTIVITY", "The save dialog is unavailable.", null)
+      outputPickerPromise = promise
+      try {
+        activity.startActivityForResult(intent, CREATE_OUTPUT_DOCUMENT)
+      } catch (error: Exception) {
+        outputPickerPromise = null
+        throw error
+      }
+    }.runOnQueue(Queues.MAIN)
+
+    OnActivityResult { _, (requestCode, resultCode, data) ->
+      if (requestCode == CREATE_OUTPUT_DOCUMENT) {
+        val promise = outputPickerPromise
+        outputPickerPromise = null
+        promise?.resolve(if (resultCode == Activity.RESULT_OK) data?.data?.toString() else null)
+      }
+    }
+
+    AsyncFunction("writeOutputDocument") { source: String, destination: String ->
+      val file = File(stripFileScheme(source))
+      val uri = Uri.parse(destination)
+      require(uri.scheme == "content") { "The save destination is not a document." }
+      file.inputStream().use { input ->
+        val output = context.contentResolver.openOutputStream(uri, "wt")
+          ?: throw CodedException("ERR_SAVE_OUTPUT", "Could not open the selected document.", null)
+        output.use { input.copyTo(it) }
+      }
+      Unit
+    }
 
     AsyncFunction("probeMedia") { inputUri: String ->
       val retriever = MediaMetadataRetriever()

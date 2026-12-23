@@ -7,6 +7,11 @@ on:
       - "mobile/**"
       - ".github/workflows/build-android.yml"
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the Android release after building
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -130,11 +135,13 @@ jobs:
           retention-days: 30
 
       - name: Update latest download tag to built commit
+        if: github.ref == 'refs/heads/main' && inputs.publish
         run: |
           git tag --force latest "$GITHUB_SHA"
           git push origin refs/tags/latest --force
 
       - name: Publish APK to GitHub Releases (latest)
+        if: github.ref == 'refs/heads/main' && inputs.publish
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
@@ -149,6 +156,7 @@ jobs:
             convertx.apk.sha256
 
       - name: Publish versioned Android release
+        if: github.ref == 'refs/heads/main' && inputs.publish
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.meta.outputs.version }}

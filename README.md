@@ -4,7 +4,7 @@ A modern, cross-platform mobile application (**React Native + Expo + TypeScript 
 
 ### Direct Android Download (No Computer Required)
 - **Version 1.0.1:** https://github.com/VIGNESH-COLD/convertx/releases/tag/v1.0.1
-- **Latest APK (`arm64-v8a`):** https://github.com/VIGNESH-COLD/convertx/releases/download/latest/convertx.apk
+- **Latest APK (`arm64-v8a`, `x86_64`):** https://github.com/VIGNESH-COLD/convertx/releases/latest/download/convertx.apk
 - **Release Notes & SHA-256:** https://github.com/VIGNESH-COLD/convertx/releases/tag/latest
 
 ---

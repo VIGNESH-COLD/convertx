@@ -10,6 +10,7 @@ import {
   removeLocalFavorite,
 } from "@/services/localDb";
 import { cleanupStaleTempFiles, deleteLocalOutputFile, ensureLocalDirs } from "@/services/localStorage";
+import { AUTO_CLEANUP_PREFERENCE, isPreferenceEnabled } from "@/services/preferences";
 import {
   CapabilitiesResponse,
   ConversionJob,
@@ -62,7 +63,7 @@ interface ConversionContextValue {
   activeJob: ConversionJob | null;
   setActiveJob: (job: ConversionJob | null) => void;
   history: ConversionJob[];
-  refreshHistory: (status?: string, q?: string) => Promise<void>;
+  refreshHistory: () => Promise<void>;
   deleteJob: (jobId: string) => Promise<void>;
   clearAllHistory: () => Promise<void>;
   favorites: FavoriteItem[];
@@ -96,8 +97,8 @@ export function ConversionProvider({ children }: { children: React.ReactNode }) 
     setCapabilities(LOCAL_CAPABILITIES);
   }, []);
 
-  const refreshHistory = useCallback(async (status?: string, q?: string) => {
-    const items = await listLocalHistory(status, q);
+  const refreshHistory = useCallback(async () => {
+    const items = await listLocalHistory();
     setHistory(items);
   }, []);
 
@@ -108,7 +109,9 @@ export function ConversionProvider({ children }: { children: React.ReactNode }) 
   useEffect(() => {
     (async () => {
       await ensureLocalDirs();
-      await cleanupStaleTempFiles();
+      if (await isPreferenceEnabled(AUTO_CLEANUP_PREFERENCE)) {
+        await cleanupStaleTempFiles();
+      }
       await Promise.all([
         refreshCapabilities(),
         refreshHistory(),
@@ -137,11 +140,10 @@ export function ConversionProvider({ children }: { children: React.ReactNode }) 
   };
 
   const clearAllHistory = async () => {
-    const items = await listLocalHistory();
-    for (const item of items) {
-      await deleteLocalOutputFile(item.download_url);
+    const outputUris = await clearLocalHistory();
+    for (const uri of outputUris) {
+      await deleteLocalOutputFile(uri);
     }
-    await clearLocalHistory();
     await refreshHistory();
   };
 

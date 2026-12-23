@@ -22,6 +22,8 @@ export interface MediaConvertResult {
 }
 
 interface NativeConvertXMedia {
+  pickOutputDocument(name: string, mimeType: string): Promise<string | null>;
+  writeOutputDocument(source: string, destination: string): Promise<void>;
   probeMedia(inputUri: string): Promise<MediaProbeResult>;
   convertVideo(
     inputUri: string,
@@ -115,6 +117,14 @@ interface NativeConvertXMedia {
 const native = requireOptionalNativeModule<NativeConvertXMedia>("ConvertXMedia");
 
 export const isMediaModuleAvailable = Boolean(native);
+
+export async function saveOutputDocument(source: string, name: string, mimeType: string): Promise<boolean> {
+  if (!native) throw new Error("Saving to an Android folder requires the ConvertX APK.");
+  const destination = await native.pickOutputDocument(name, mimeType);
+  if (!destination) return false;
+  await native.writeOutputDocument(source, destination);
+  return true;
+}
 
 export async function probeMedia(inputUri: string): Promise<MediaProbeResult> {
   if (!native) throw new Error("Native Media3 module requires the Android app build.");

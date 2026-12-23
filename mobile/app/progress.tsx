@@ -28,6 +28,7 @@ export default function ProgressScreen() {
       router.replace("/(tabs)");
       return;
     }
+    if (activeJob.status === "failed" || activeJob.status === "cancelled") return;
 
     const unsubscribe = subscribeJobProgress(activeJob.id, async (update) => {
       setProgress(update.progress ?? 0);

@@ -192,13 +192,16 @@ export async function deleteLocalHistoryItem(jobId: string): Promise<string | nu
   return outputUri;
 }
 
-export async function clearLocalHistory(): Promise<void> {
+export async function clearLocalHistory(): Promise<(string | null)[]> {
   if (Platform.OS === "web") {
     await AsyncStorage.removeItem(WEB_HISTORY_KEY);
-    return;
+    return [];
   }
   const db = await getDb();
-  await db.runAsync("DELETE FROM local_history");
+  const rows = await db.getAllAsync<Pick<HistoryRow, "output_uri">>(
+    "DELETE FROM local_history RETURNING output_uri"
+  );
+  return rows.map((row) => row.output_uri);
 }
 
 export async function listLocalFavorites(): Promise<FavoriteItem[]> {

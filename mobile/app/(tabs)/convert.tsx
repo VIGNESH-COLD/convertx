@@ -165,10 +165,10 @@ export default function ConvertScreen() {
     }
   };
 
-  const handlePickDocuments = async () => {
+  const pickDocuments = async (type: string | string[]) => {
     try {
       const result = await DocumentPicker.getDocumentAsync({
-        type: "*/*",
+        type,
         multiple: true,
         copyToCacheDirectory: true,
       });
@@ -187,7 +187,14 @@ export default function ConvertScreen() {
     }
   };
 
+  const handlePickDocuments = () => pickDocuments("*/*");
+
   const handlePickMedia = async () => {
+    if (Platform.OS === "android" && Number(Platform.Version) < 30) {
+      await pickDocuments(["image/*", "video/*"]);
+      return;
+    }
+
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.All,
@@ -232,6 +239,7 @@ export default function ConvertScreen() {
       const msg = err instanceof Error ? err.message : "Failed to convert file.";
       if (Platform.OS !== "web") Alert.alert("Conversion Error", msg);
       else alert(msg);
+      void refreshHistory().catch(() => {});
     } finally {
       setSubmitting(false);
       setLocalStatus("");

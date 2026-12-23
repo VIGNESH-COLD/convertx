@@ -3,13 +3,16 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
 
+import * as base64 from "base64-js";
 import { Document, HeadingLevel, Packer, Paragraph, TextRun } from "docx";
 import { XMLBuilder, XMLParser } from "fast-xml-parser";
 import JSZip from "jszip";
 import mammoth from "mammoth";
 import { marked } from "marked";
 import QRCode from "qrcode";
+import ts from "typescript";
 import * as XLSX from "xlsx";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -137,6 +140,43 @@ test("fileValidation covers required security & magic-byte signatures", () => {
   ]) {
     assert.ok(src.includes(sig), `Expected signature/guard missing from fileValidation.ts: ${sig}`);
   }
+});
+
+test("PNG selection rejects an invalid header without relying on a browser Base64 decoder", async () => {
+  let header = Buffer.from("This is not a PNG.");
+  const fileSystem = {
+    EncodingType: { Base64: "base64" },
+    getInfoAsync: async () => ({ exists: true, size: header.length }),
+    readAsStringAsync: async () => header.toString("base64"),
+  };
+  const capabilities = {
+    normalizeFormat: (extension) => extension,
+    getLocalFormatInfo: () => ({ category: "image", mime: "image/png" }),
+    getLocalCompatibleTargets: () => ["jpg"],
+  };
+  const modules = {
+    "base64-js": base64,
+    "expo-file-system": fileSystem,
+    "@/core/capabilities": capabilities,
+  };
+  const { outputText } = ts.transpileModule(readSource("src/core/fileValidation.ts"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  });
+  const exports = {};
+  runInNewContext(outputText, {
+    exports,
+    require: (name) => {
+      assert.ok(Object.hasOwn(modules, name), `Unexpected module ${name}`);
+      return modules[name];
+    },
+  });
+  const file = { name: "test.png", uri: "file:///test.png" };
+  await assert.rejects(exports.validateAndRegisterLocalFile(file), /valid PNG header/);
+
+  header = Buffer.from("89504e470d0a1a0a", "hex");
+  const result = await exports.validateAndRegisterLocalFile(file);
+  assert.equal(result.detected_format, "png");
+  assert.equal(result.detection_method, "signature");
 });
 
 test("XLSX <-> CSV <-> JSON round-trip works offline", () => {

@@ -2,6 +2,7 @@ import * as Sharing from "expo-sharing";
 import { useRouter } from "expo-router";
 import React, { useMemo, useState } from "react";
 import {
+  Keyboard,
   Linking,
   Platform,
   RefreshControl,
@@ -97,6 +98,7 @@ export default function HomeScreen() {
   const latestJob = history[0] || null;
 
   const handleShortcutPress = (source: string, target: string) => {
+    Keyboard.dismiss();
     setPresetShortcut(source, target);
     router.push("/(tabs)/convert");
   };
@@ -117,6 +119,7 @@ export default function HomeScreen() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={["top"]}>
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
           paddingTop: SPACE.pageTop,
           paddingHorizontal: SPACE.pageX,
@@ -187,6 +190,7 @@ export default function HomeScreen() {
 
         <ScrollView
           horizontal
+          keyboardShouldPersistTaps="handled"
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={{ gap: 8, paddingVertical: 2 }}
         >

@@ -17,6 +17,7 @@ import { AppInput, Card, Chip } from "@/components/UI";
 import { useConversion } from "@/context/ConversionContext";
 import { useTheme } from "@/context/ThemeContext";
 import { resolveAbsoluteUrl } from "@/services/api";
+import { listLocalHistory } from "@/services/localDb";
 import { FONT, SPACE } from "@/theme/design";
 import { formatBytes, formatRelativeDate } from "@/utils/format";
 
@@ -29,14 +30,23 @@ export default function HistoryScreen() {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("all");
   const [search, setSearch] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  const [matchingHistory, setMatchingHistory] = useState<typeof history>([]);
+  const hasFilter = filter !== "all" || search.trim().length > 0;
 
   useEffect(() => {
-    refreshHistory(filter, search);
-  }, [filter]);
+    if (!hasFilter) return;
+    let current = true;
+    void listLocalHistory(filter, search).then((items) => {
+      if (current) setMatchingHistory(items);
+    }).catch(() => {
+      if (current) setMatchingHistory(history);
+    });
+    return () => { current = false; };
+  }, [filter, hasFilter, history, search]);
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await refreshHistory(filter, search);
+    await refreshHistory();
     setRefreshing(false);
   };
 
@@ -65,7 +75,7 @@ export default function HistoryScreen() {
   };
 
   const filtered = useMemo(() => {
-    return history.filter((j) => {
+    return (hasFilter ? matchingHistory : history).filter((j) => {
       if (filter !== "all" && j.status !== filter) return false;
       if (!search.trim()) return true;
       const q = search.trim().toLowerCase();
@@ -76,7 +86,7 @@ export default function HistoryScreen() {
         j.target_format.toLowerCase().includes(q)
       );
     });
-  }, [history, filter, search]);
+  }, [hasFilter, history, matchingHistory, filter, search]);
 
   const groups = useMemo(() => {
     const map: Record<string, typeof filtered> = {};
@@ -92,6 +102,7 @@ export default function HistoryScreen() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={["top"]}>
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
           paddingTop: SPACE.pageTop,
           paddingHorizontal: SPACE.pageX,

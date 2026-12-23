@@ -17,11 +17,14 @@ import {
 import { FormatBadge } from "@/components/Brand";
 import { FilePreviewer } from "@/components/FilePreviewer";
 import { AppButton, Card } from "@/components/UI";
+import { getLocalFormatInfo } from "@/core/capabilities";
 import { useConversion } from "@/context/ConversionContext";
 import { useTheme } from "@/context/ThemeContext";
 import { resolveAbsoluteUrl } from "@/services/api";
+import { COMPLETION_VIBRATION_PREFERENCE, isPreferenceEnabled } from "@/services/preferences";
 import { FONT, SPACE } from "@/theme/design";
 import { formatBytes } from "@/utils/format";
+import { saveOutputDocument } from "../modules/convertx-media";
 
 export default function ResultScreen() {
   const router = useRouter();
@@ -30,9 +33,14 @@ export default function ResultScreen() {
   const [busyAction, setBusyAction] = useState<string | null>(null);
 
   useEffect(() => {
-    if (Platform.OS !== "web" && activeJob) {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-    }
+    if (Platform.OS === "web" || !activeJob) return;
+    let current = true;
+    void isPreferenceEnabled(COMPLETION_VIBRATION_PREFERENCE).then((enabled) => {
+      if (current && enabled) {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      }
+    });
+    return () => { current = false; };
   }, [activeJob?.id]);
 
   if (!activeJob) {
@@ -51,6 +59,12 @@ export default function ResultScreen() {
     try {
       if (Platform.OS === "web") {
         await Linking.openURL(isLocalUri ? activeJob.download_url : await resolveAbsoluteUrl(activeJob.download_url));
+      } else if (Platform.OS === "android" && isLocalUri) {
+        const filename = activeJob.output_filename || `convertx_output.${activeJob.target_format}`;
+        const mimeType = getLocalFormatInfo(activeJob.target_format).mime;
+        if (await saveOutputDocument(activeJob.download_url, filename, mimeType)) {
+          Alert.alert("Saved", `${filename} was saved to the selected folder.`);
+        }
       } else if (isLocalUri) {
         const canShare = await Sharing.isAvailableAsync();
         if (canShare) {

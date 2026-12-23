@@ -1,4 +1,3 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Haptics from "expo-haptics";
 import Constants from "expo-constants";
 import React, { useEffect, useState } from "react";
@@ -8,6 +7,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Card, CheckBox, Chip } from "@/components/UI";
 import { ThemeMode, useTheme } from "@/context/ThemeContext";
 import { clearTempCache, getStorageUsageBytes } from "@/services/localStorage";
+import {
+  AUTO_CLEANUP_PREFERENCE,
+  COMPLETION_VIBRATION_PREFERENCE,
+  isPreferenceEnabled,
+  setPreferenceEnabled,
+} from "@/services/preferences";
 import { FONT, RADIUS, SPACE } from "@/theme/design";
 import { formatBytes } from "@/utils/format";
 import {
@@ -19,9 +24,6 @@ import {
   subscribeAiProgress,
 } from "../../modules/convertx-ai";
 
-const PREF_CLEANUP_KEY = "convertx_pref_auto_cleanup";
-const PREF_NOTIFY_KEY = "convertx_pref_notifications";
-
 export default function SettingsScreen() {
   const { colors, mode, setMode } = useTheme();
 
@@ -31,7 +33,7 @@ export default function SettingsScreen() {
   const [aiBusy, setAiBusy] = useState(false);
   const [aiMsg, setAiMsg] = useState("");
   const [autoCleanup, setAutoCleanup] = useState(true);
-  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
+  const [completionVibration, setCompletionVibration] = useState(true);
 
   const refreshStorage = async () => {
     setStorageStats(await getStorageUsageBytes());
@@ -48,22 +50,18 @@ export default function SettingsScreen() {
   useEffect(() => {
     refreshStorage();
     refreshAiStatus();
-    AsyncStorage.getItem(PREF_CLEANUP_KEY).then((v) => {
-      if (v === "0") setAutoCleanup(false);
-    }).catch(() => {});
-    AsyncStorage.getItem(PREF_NOTIFY_KEY).then((v) => {
-      if (v === "0") setNotificationsEnabled(false);
-    }).catch(() => {});
+    void isPreferenceEnabled(AUTO_CLEANUP_PREFERENCE).then(setAutoCleanup);
+    void isPreferenceEnabled(COMPLETION_VIBRATION_PREFERENCE).then(setCompletionVibration);
   }, []);
 
   const toggleAutoCleanup = (val: boolean) => {
     setAutoCleanup(val);
-    AsyncStorage.setItem(PREF_CLEANUP_KEY, val ? "1" : "0").catch(() => {});
+    setPreferenceEnabled(AUTO_CLEANUP_PREFERENCE, val).catch(() => {});
   };
 
-  const toggleNotifications = (val: boolean) => {
-    setNotificationsEnabled(val);
-    AsyncStorage.setItem(PREF_NOTIFY_KEY, val ? "1" : "0").catch(() => {});
+  const toggleCompletionVibration = (val: boolean) => {
+    setCompletionVibration(val);
+    setPreferenceEnabled(COMPLETION_VIBRATION_PREFERENCE, val).catch(() => {});
   };
 
   const handleDownloadModel = async () => {
@@ -183,7 +181,6 @@ export default function SettingsScreen() {
           </View>
         </Card>
 
-        {/* Auto-clean & Notifications Checkboxes */}
         <Card>
           <TouchableOpacity
             activeOpacity={0.8}
@@ -206,21 +203,21 @@ export default function SettingsScreen() {
           </TouchableOpacity>
           <TouchableOpacity
             activeOpacity={0.8}
-            onPress={() => toggleNotifications(!notificationsEnabled)}
+            onPress={() => toggleCompletionVibration(!completionVibration)}
             style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", minHeight: 52, gap: 12 }}
           >
             <View style={{ flex: 1 }}>
               <Text style={{ fontFamily: FONT.semibold, fontSize: 14, color: colors.text }}>
-                Notifications
+                Completion vibration
               </Text>
               <Text style={{ fontFamily: FONT.regular, fontSize: 12.5, color: colors.mute }}>
-                When background jobs finish
+                When a conversion succeeds
               </Text>
             </View>
             <CheckBox
-              value={notificationsEnabled}
-              onValueChange={toggleNotifications}
-              accessibilityLabel="Notifications"
+              value={completionVibration}
+              onValueChange={toggleCompletionVibration}
+              accessibilityLabel="Completion vibration"
             />
           </TouchableOpacity>
         </Card>

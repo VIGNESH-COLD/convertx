@@ -169,6 +169,7 @@ export default function ToolsScreen() {
       const msg = err instanceof Error ? err.message : "Tool execution failed";
       if (Platform.OS !== "web") Alert.alert("Tool Error", msg);
       else alert(msg);
+      void refreshHistory().catch(() => {});
     } finally {
       setBusy(false);
     }

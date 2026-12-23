@@ -1,3 +1,4 @@
+import { toByteArray } from "base64-js";
 import * as FileSystem from "expo-file-system";
 
 import {
@@ -38,21 +39,6 @@ export function sanitizeFilename(name: string): string {
   return cleaned || "file";
 }
 
-function base64ToBytes(b64: string, maxBytes = 64): Uint8Array {
-  try {
-    const clean = b64.replace(/\s+/g, "");
-    const binary = globalThis.atob ? globalThis.atob(clean) : "";
-    const len = Math.min(binary.length, maxBytes);
-    const out = new Uint8Array(len);
-    for (let i = 0; i < len; i++) {
-      out[i] = binary.charCodeAt(i);
-    }
-    return out;
-  } catch {
-    return new Uint8Array(0);
-  }
-}
-
 function detectFromHeaderBytes(bytes: Uint8Array, claimedExt: string): { format: string; method: string } | null {
   if (bytes.length < 4) return null;
 
@@ -65,7 +51,7 @@ function detectFromHeaderBytes(bytes: Uint8Array, claimedExt: string): { format:
   }
 
   // PNG
-  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+  if ([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((byte, i) => bytes[i] === byte)) {
     return { format: "png", method: "signature" };
   }
   // JPEG
@@ -182,6 +168,7 @@ export async function validateAndRegisterLocalFile(file: PickedLocalFile): Promi
   let detectionMethod = "extension";
   let detectedFormat = claimedExt || "txt";
   let warning: string | null = null;
+  let checkedHeader = false;
 
   try {
     const info = await FileSystem.getInfoAsync(file.uri);
@@ -197,7 +184,8 @@ export async function validateAndRegisterLocalFile(file: PickedLocalFile): Promi
         length: 64,
         position: 0,
       });
-      const bytes = base64ToBytes(headB64, 64);
+      const bytes = toByteArray(headB64.replace(/\s+/g, ""));
+      checkedHeader = true;
       const sig = detectFromHeaderBytes(bytes, claimedExt);
       if (sig) {
         if (claimedExt && claimedExt !== sig.format && !["zip", "xlsx", "docx", "epub"].includes(sig.format)) {
@@ -211,6 +199,10 @@ export async function validateAndRegisterLocalFile(file: PickedLocalFile): Promi
     if (err instanceof Error && (err.message.includes("blocked") || err.message.includes("limit"))) {
       throw err;
     }
+  }
+
+  if (checkedHeader && claimedExt === "png" && detectionMethod === "extension") {
+    throw new Error("This file does not have a valid PNG header.");
   }
 
   if (!claimedExt && file.mimeType) {
