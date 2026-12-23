@@ -1,18 +1,21 @@
 # ConvertX — Universal File Converter
 
-A modern, cross-platform mobile application (**React Native + Expo + TypeScript + NativeWind**) that runs **100% offline on Android 24/7** using **4 custom Kotlin native modules** (**AndroidX Media3**, **PDFBox-Android / PdfRenderer**, **Apache Commons Compress + XZ + Junrar**, **ONNX Runtime**), plus an optional self-hosted **Python FastAPI** backend for desktop-grade LibreOffice/FFmpeg/RAR5 conversions.
+A modern, cross-platform mobile application (**React Native + Expo + TypeScript + NativeWind**) that runs **100% offline on Android** using **4 custom Kotlin native modules** (**FFmpeg 7.1.5 + AndroidX Media3**, **PDFBox-Android / PdfRenderer**, **Apache Commons Compress + XZ + Junrar**, **ONNX Runtime**). No server, no login, and no internet connection required for conversions.
+
+An optional self-hosted **Python FastAPI** backend is also included in `backend/` for desktop-grade LibreOffice/FFmpeg/RAR5 workflows.
 
 ### Direct Android Download (No Computer Required)
-- **Version 1.0.1:** https://github.com/VIGNESH-COLD/convertx/releases/tag/v1.0.1
-- **Latest APK (`arm64-v8a`, `x86_64`):** https://github.com/VIGNESH-COLD/convertx/releases/latest/download/convertx.apk
-- **Release Notes & SHA-256:** https://github.com/VIGNESH-COLD/convertx/releases/tag/latest
+- **Version 1.0.9 (latest):** https://github.com/VIGNESH-COLD/convertx/releases/tag/v1.0.9
+- **Direct APK (`185.0 MB`, `arm64-v8a`, `x86_64`):** https://github.com/VIGNESH-COLD/convertx/releases/download/v1.0.9/convertx.apk
+- **Checksum (SHA-256):** https://github.com/VIGNESH-COLD/convertx/releases/download/v1.0.9/convertx.apk.sha256
+- **Latest Tag Page:** https://github.com/VIGNESH-COLD/convertx/releases/tag/latest
 
 ---
 
 ## UI Preview
 
 The app follows the supplied ConvertX redesign: Plus Jakarta Sans, red accents,
-light and dark themes, and Home, Tools, History, and Settings navigation.
+light and dark themes, and Home, Convert, Tools, History, and Settings navigation.
 These captures show the running Expo web preview at 390 × 844; native conversion
 engines require the Android APK.
 
@@ -30,13 +33,13 @@ Use the standalone APK for on-device conversion; Expo Go does not include the fo
 ```text
 convertx/
 ├── .github/workflows/
-│   └── build-android.yml     # Typecheck + offline tests + signed APK + SHA-256 release
-├── backend/                  # Optional FastAPI + Celery + Redis + PostgreSQL + R2
+│   └── build-android.yml     # Typecheck + offline tests + APK build + tagged GitHub Releases
+├── backend/                  # Optional self-hosted FastAPI + Celery + Redis + PostgreSQL + R2
 │   ├── app/
 │   │   ├── main.py           # API entrypoint, CORS, SlowAPI rate limiting, /health
 │   │   ├── core/
 │   │   │   ├── config.py
-│   │   │   ├── capabilities.py     # Single source of truth for ALL supported conversions
+│   │   │   ├── capabilities.py     # Conversion matrix for the backend
 │   │   │   ├── file_validation.py  # Magic-byte detection + zip-bomb + executable blocking
 │   │   │   ├── security.py         # Supabase Auth JWT + Guest JWT verification
 │   │   │   └── progress.py         # Redis Pub/Sub + in-memory WebSocket progress hub
@@ -62,15 +65,23 @@ convertx/
 ├── mobile/                   # React Native + Expo Router + TypeScript + NativeWind
 │   ├── app/
 │   │   ├── (tabs)/           # Home, Convert, Tools, History, Settings
-│   │   ├── configure.tsx     # Smart target selector, presets, advanced options, size estimate
-│   │   ├── progress.tsx      # Real-time WebSocket progress ring + ETA + cancel
-│   │   └── result.tsx        # Preview, download, native share, temp cleanup
-│   └── src/
-│       ├── components/       # Logo, FormatBadge, ProgressRing, FilePreviewer
-│       ├── context/          # Theme, Auth, Conversion contexts
-│       ├── services/         # REST API, WebSocket subscriber, offline helpers
-│       └── types/ utils/
-├── docker-compose.yml        # API + Celery Worker + Beat + PostgreSQL + Redis
+│   │   ├── advanced.tsx      # Image, Video, Audio, and GIF advanced settings
+│   │   ├── configure.tsx     # Target selector, presets, and options
+│   │   ├── progress.tsx      # Real-time conversion progress + cancel
+│   │   └── result.tsx        # Preview, save, native share, and history link
+│   ├── modules/              # 4 custom local Expo native modules (Kotlin / Android)
+│   │   ├── convertx-ai/      # ONNX Runtime background removal (u2netp.onnx)
+│   │   ├── convertx-archive/ # Commons Compress + XZ + Junrar (ZIP/7Z/TAR/TAR.GZ/RAR4)
+│   │   ├── convertx-media/   # FFmpeg 7.1.5 + Media3 Transformer + Image/SVG encoding
+│   │   └── convertx-pdf/     # PDFBox-Android + PdfRenderer
+│   ├── src/
+│   │   ├── components/       # UI primitives, FormatBadge, GifOptionsCard, previews
+│   │   ├── context/          # Theme & Conversion contexts
+│   │   ├── core/             # Offline capabilities matrix & file validation
+│   │   ├── services/         # Local storage, preferences, offline converters
+│   │   └── theme/ types/ utils/
+│   └── tests/offlineEngines.test.mjs
+├── docker-compose.yml        # Optional API + Celery Worker + Beat + PostgreSQL + Redis
 └── render.yaml               # Free-tier-compatible Render blueprint
 ```
 
@@ -78,7 +89,19 @@ convertx/
 
 ## Quick Start (Local Development)
 
-### 1. Backend (FastAPI)
+### 1. Mobile App (Expo)
+
+```bash
+cd mobile
+npm ci --legacy-peer-deps
+npm run typecheck
+npm test
+npm run web
+```
+
+> Use the standalone Android APK from GitHub Releases (or build via GitHub Actions) for on-device native conversions. Pushing a matching `vX.Y.Z` tag (matching `mobile/app.json`) builds and publishes a new release automatically.
+
+### 2. Optional Backend (FastAPI)
 
 ```bash
 cd backend
@@ -92,7 +115,7 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 Interactive OpenAPI docs: `http://localhost:8000/docs`  
 Engine health check: `http://localhost:8000/health`
 
-### 2. Full Production Stack (Docker Compose)
+### 3. Full Backend Stack (Docker Compose)
 
 ```bash
 docker compose up --build
@@ -100,26 +123,16 @@ docker compose up --build
 
 This launches FastAPI, Celery worker, Celery Beat (hourly expired-file cleanup), PostgreSQL 16, and Redis 7.
 
-### 3. Mobile App (Expo)
-
-```bash
-cd mobile
-npm install
-npx expo start
-```
-
-> On Android emulators, `localhost` automatically maps to `10.0.2.2`. On a physical phone, set your backend URL in **Settings → Backend Server URL**.
-
 ---
 
 ## Supported Conversion Categories
 
-- **Documents:** PDF ↔ DOCX/DOC/TXT/HTML/PPTX/XLSX/PNG/JPG, PPTX ↔ PDF/PPT/JPG/PNG, XLSX ↔ PDF/CSV/TXT/JSON, CSV ↔ XLSX/JSON/PDF/TXT, TXT ↔ PDF/DOCX/HTML, HTML ↔ PDF/DOCX/TXT, EPUB → PDF/TXT, Markdown → PDF/HTML/DOCX/TXT
-- **Images:** JPG, PNG, WEBP, AVIF, BMP, ICO, SVG, HEIC, GIF, TIFF, Images → PDF (with quality, compression, resizing, optional `rembg` background removal)
-- **Videos:** MP4, MKV, AVI, MOV, WEBM, Video → GIF (palette-optimized), Video → MP3/WAV/AAC, compression (360p–4K, FPS, bitrates, aspect ratio, CRF)
-- **Audio:** MP3, WAV, AAC, FLAC, OGG, M4A, Audio → MP4 (with generated waveform cover card), configurable bitrate, sample rate, channels
-- **Archives:** ZIP, 7Z, TAR, TAR.GZ, RAR (extract + create + convert with zip-bomb and path traversal protection)
-- **Utility Tools:** Merge PDFs, Split PDF (page range or all pages ZIP), Compress PDF (Ghostscript), Protect PDF (AES-256), Unlock PDF, PDF → Images ZIP, Images → Single PDF, QR Code Generator (PNG/JPG/SVG), JSON ↔ CSV ↔ XML ↔ XLSX
+- **Documents:** PDF ↔ DOCX/DOC/TXT/HTML/RTF/ODT/PPTX/XLSX/PNG/JPG, PPTX/PPT → PDF/JPG/PNG/HTML/TXT, XLSX ↔ PDF/CSV/TXT/JSON, CSV ↔ XLSX/JSON/XML/PDF/TXT, TXT/MD/HTML → PDF/DOCX/RTF/ODT/HTML/TXT, EPUB → HTML/PDF/TXT/RTF/ODT
+- **Images & Vectors:** JPG, PNG, WebP, AVIF (`libaom-av1`), BMP, ICO, SVG (AndroidSVG), HEIC, GIF, TIFF (LZW), Images → PDF, optional on-device AI background removal (`u2netp.onnx`)
+- **Video & GIF:** MP4 ↔ MKV ↔ AVI ↔ MOV ↔ WebM (`libvpx` VP8 + `libopus`), Video → GIF (`palettegen`/`paletteuse`, up to 60s with inline video preview & trim/width/loop controls), GIF → MP4, Video → MP3/WAV/AAC/M4A/FLAC/OGG
+- **Audio:** MP3 ↔ WAV ↔ AAC ↔ FLAC ↔ OGG ↔ M4A, Audio → MP4 (waveform cover card), configurable bitrate, sample rate, channels
+- **Archives:** ZIP ↔ 7Z ↔ TAR ↔ TAR.GZ, RAR4 read-only extract & convert (with zip-bomb and path traversal protection)
+- **Utility Tools:** Merge PDFs, Split PDF, Compress PDF, Protect PDF (AES-256), Unlock PDF, PDF → Images ZIP, Images → Single PDF, Text → PDF, Compress Image/Video, Create/Extract Archive, QR Code Generator (SVG/PNG/JPG), JSON ↔ CSV ↔ XML ↔ XLSX
 
 ---
 
@@ -127,25 +140,37 @@ npx expo start
 
 - **Magic-byte & container inspection** (never trusts file extensions alone)
 - **Executable binary & script blocking** (ELF, PE/MZ, Mach-O, shebang scripts)
-- **Malware scanning hook** (EICAR test blocking, PDF `/Launch` action blocking, optional ClamAV `clamd`)
+- **Malware scanning hook** (optional backend: EICAR test blocking, PDF `/Launch` action blocking, optional ClamAV `clamd`)
 - **Archive bomb defenses** (max uncompressed size, file count limit, compression ratio guard, symlink/path-traversal rejection)
-- **Safe XML parsing** (`defusedxml` prevents XXE / billion laughs)
+- **Safe XML parsing** (`defusedxml` on backend prevents XXE / billion laughs)
 - **Shell-free subprocess execution** (`shell=False`) with timeout and user cancellation
-- **Output integrity validation** before any job can report `completed`
-- **Automatic expiration & temp directory cleanup** (startup + hourly Celery Beat reaper)
-- **Rate limiting** via `slowapi`
+- **Output integrity validation** (including post-encode decode verification for WebM)
+- **Friendly no-audio / missing-stream error handling** for audio extraction on silent videos
+- **Automatic expiration & temp directory cleanup** (mobile auto-cleanup option + backend hourly Celery Beat reaper)
+- **Rate limiting** via `slowapi` (optional backend)
 
 ---
 
 ## Known Limitations
 
-- **PDF → DOCX / DOC / XLSX / PPTX:** Complex multi-column layouts, embedded fonts, or scanned PDFs may require minor manual adjustments.
-- **RAR Extraction:** Uses `rarfile`, `7z`, or `unrar-free`. Newer RAR5 or encrypted archives may require full `unrar` on the host.
-- **AI Background Removal:** Optional to keep container images free-tier friendly. Install `rembg onnxruntime` and set `ENABLE_BG_REMOVAL=true` to enable.
+- **PDF → DOCX / DOC / XLSX / PPTX:** Complex multi-column layouts, embedded fonts, or scanned image-only PDFs may differ from desktop LibreOffice or require OCR.
+- **RAR Extraction:** Offline Android supports unencrypted **RAR4** archives via Junrar 8.1.2 (RAR5/password-protected archives are not supported on device).
+- **WebM Encoding:** Uses FFmpeg VP8 (`libvpx`) + Opus in Constrained Quality mode for broad mobile compatibility.
+- **AI Background Removal:** On-device `u2netp.onnx` model (~4.4 MB) is downloaded on demand in **Settings**. On the optional backend, install `rembg onnxruntime` and set `ENABLE_BG_REMOVAL=true`.
 
 ---
 
-## Running Backend Tests
+## Running Tests
+
+### Mobile (Offline Engine Tests & Typecheck)
+
+```bash
+cd mobile
+npm run typecheck
+npm test
+```
+
+### Backend
 
 ```bash
 cd backend
