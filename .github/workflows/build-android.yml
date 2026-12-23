@@ -95,6 +95,7 @@ jobs:
           **ConvertX v${VERSION}** for Android, with the supplied light and dark UI design.
           Includes Home, Tools, History, Settings, file selection, and advanced conversion settings.
           Fixes returning to Home from Convert and improves screen reader labels and button states.
+          Restores native button/tile styles and aligns the Android runtime with Expo 52 compatibility settings.
           Runs 24/7 directly on your phone — **no server, no login, and no internet required**.
 
           ### Release Details

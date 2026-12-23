@@ -249,20 +249,8 @@ export async function cancelMediaConversion(): Promise<void> {
   }
 }
 
-const progressListeners = new Set<(event: MediaProgressEvent) => void>();
-let progressSubscription: EventSubscription | null = null;
-
 export function subscribeMediaProgress(listener: (event: MediaProgressEvent) => void): () => void {
   if (!native || typeof native.addListener !== "function") return () => {};
-  // Keep the native event bridge for this module's lifetime. Removing its JSI
-  // subscription during FFmpeg completion can throw after a successful encode.
-  // Job cleanup only removes its JS consumer, so completed jobs cannot receive
-  // progress from later jobs and native listeners do not accumulate.
-  if (!progressSubscription) {
-    progressSubscription = native.addListener("onMediaProgress", (event) => {
-      for (const consumer of progressListeners) consumer(event);
-    });
-  }
-  progressListeners.add(listener);
-  return () => { progressListeners.delete(listener); };
+  const sub = native.addListener("onMediaProgress", listener);
+  return () => sub.remove();
 }
