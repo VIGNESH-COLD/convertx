@@ -74,6 +74,7 @@ export function GridTile({
   const { colors } = useTheme();
   return (
     <Pressable
+      cssInterop={false}
       accessibilityRole="button"
       onPress={() => {
         if (Platform.OS !== "web") Haptics.selectionAsync().catch(() => {});
@@ -146,6 +147,7 @@ export function AppButton({
 
   return (
     <Pressable
+      cssInterop={false}
       accessibilityRole="button"
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
       disabled={disabled || loading}
@@ -205,6 +207,7 @@ export function Chip({
   const { colors } = useTheme();
   return (
     <Pressable
+      cssInterop={false}
       accessibilityRole="button"
       accessibilityState={{ selected: active }}
       onPress={() => {
