@@ -55,7 +55,7 @@ jobs:
         run: |
           npx expo prebuild --platform android --no-install
           sed -i 's/org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m/' android/gradle.properties
-          echo "android.kotlinVersion=1.9.24" >> android/gradle.properties
+          echo "android.kotlinVersion=1.9.25" >> android/gradle.properties
           python3 - <<'PY'
           p = "android/app/build.gradle"
           s = open(p).read()
