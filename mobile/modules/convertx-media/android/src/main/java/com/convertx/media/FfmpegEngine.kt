@@ -293,24 +293,38 @@ object FfmpegEngine {
     fps: Int,
     maxWidth: Int,
     maxDurationSec: Int,
+    trimStartSec: Double = 0.0,
+    trimEndSec: Double = 0.0,
+    loopCount: Int = 0,
     onProgress: (Double, String) -> Unit
   ) {
     val (inputPath, tempCopy) = resolveReadablePath(context, inputUri)
     try {
       val safeFps = fps.coerceIn(2, 24)
-      val safeW = maxWidth.coerceIn(120, 960)
-      val safeSec = maxDurationSec.coerceIn(1, 60)
-      val vf = "fps=$safeFps,scale='min($safeW,iw)':-1:flags=lanczos,split[s0][s1];[s0]palettegen=stats_mode=diff[p];[s1][p]paletteuse=dither=bayer"
-      val args = arrayOf(
-        "-y",
-        "-t", safeSec.toString(),
+      val safeW = if (maxWidth > 0) maxWidth.coerceIn(1, 10000) else 0
+      val safeStart = trimStartSec.coerceAtLeast(0.0)
+      val safeEnd = trimEndSec.coerceAtLeast(0.0)
+      val safeDuration = if (safeEnd > safeStart) {
+        (safeEnd - safeStart).coerceIn(0.1, 60.0)
+      } else {
+        (if (maxDurationSec > 0) maxDurationSec else 60).toDouble().coerceIn(0.1, 60.0)
+      }
+      val safeLoop = loopCount.coerceIn(0, 10000)
+      val scalePart = if (safeW > 0) "scale='min($safeW,iw)':-1:flags=lanczos," else ""
+      val vf = "fps=$safeFps,${scalePart}split[s0][s1];[s0]palettegen=stats_mode=diff[p];[s1][p]paletteuse=dither=bayer"
+      val args = mutableListOf("-y")
+      if (safeStart > 0.0) {
+        args.addAll(listOf("-ss", String.format(java.util.Locale.US, "%.3f", safeStart)))
+      }
+      args.addAll(listOf(
+        "-t", String.format(java.util.Locale.US, "%.3f", safeDuration),
         "-i", inputPath,
         "-vf", vf,
-        "-loop", "0",
+        "-loop", safeLoop.toString(),
         outputFile.absolutePath
-      )
+      ))
       onProgress(10.0, "Generating high-quality GIF palette...")
-      runSession(args, (safeSec * 1000L), onProgress, "Encoding GIF")
+      runSession(args.toTypedArray(), (safeDuration * 1000.0).toLong(), onProgress, "Encoding GIF")
       onProgress(100.0, "GIF ready")
     } finally {
       tempCopy?.delete()

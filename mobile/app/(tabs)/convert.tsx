@@ -16,22 +16,17 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { FilePreviewer } from "@/components/FilePreviewer";
+import { GifOptionsCard } from "@/components/GifOptionsCard";
 import { AppButton, Card, Chip } from "@/components/UI";
 import { useConversion } from "@/context/ConversionContext";
 import { useTheme } from "@/context/ThemeContext";
 import { getLocalLimitation } from "@/core/capabilities";
 import { validateAndRegisterLocalFile } from "@/core/fileValidation";
-import {
-  deleteUploadedFile,
-  estimateConversion,
-  startBatchConversion,
-  startConversion,
-  uploadFile,
-} from "@/services/api";
 import { runLocalConversionJob } from "@/services/localConverters";
 import { FONT, RADIUS, SPACE } from "@/theme/design";
 import { EstimateResponse, PickedLocalFile, UploadedFile } from "@/types/api";
 import { formatBytes } from "@/utils/format";
+import { parseTimecodeToSeconds } from "@/utils/timecode";
 
 const PRESET_OPTIONS = [
   { id: "small_size", label: "Small file" },
@@ -43,7 +38,6 @@ export default function ConvertScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const {
-    engineMode,
     selectedFiles,
     addSelectedFiles,
     removeSelectedFile,
@@ -51,6 +45,7 @@ export default function ConvertScreen() {
     presetFilterTarget,
     setPresetShortcut,
     advancedSettings,
+    setAdvancedSettings,
     setActiveJob,
     refreshHistory,
   } = useConversion();
@@ -105,7 +100,17 @@ export default function ConvertScreen() {
       if (advancedSettings.audioBitrate) opts.audio_bitrate = advancedSettings.audioBitrate;
       if (Number(advancedSettings.sampleRate) > 0) opts.sample_rate = Number(advancedSettings.sampleRate);
       if (Number(advancedSettings.channels) > 0) opts.channels = Number(advancedSettings.channels);
-      if (targetFormat === "gif") opts.max_duration_sec = Number(advancedSettings.gifDuration) || 10;
+      if (targetFormat === "gif") {
+        opts.max_duration_sec = 60;
+        const trimStartSec = parseTimecodeToSeconds(advancedSettings.gifTrimStart);
+        const trimEndSec = parseTimecodeToSeconds(advancedSettings.gifTrimEnd);
+        if (trimStartSec > 0) opts.trim_start_sec = trimStartSec;
+        if (trimEndSec > trimStartSec) opts.trim_end_sec = trimEndSec;
+        const trimmedW = advancedSettings.gifWidth.trim();
+        opts.max_width = trimmedW === "" ? 400 : Math.max(0, Math.min(10000, Number(trimmedW) || 0));
+        const trimmedLoop = advancedSettings.gifLoopCount.trim();
+        opts.loop_count = trimmedLoop === "" ? 0 : Math.max(0, Math.min(10000, Number(trimmedLoop) || 0));
+      }
     } else if (primaryFile.category === "audio") {
       if (advancedSettings.audioBitrate) opts.audio_bitrate = advancedSettings.audioBitrate;
       if (Number(advancedSettings.sampleRate) > 0) opts.sample_rate = Number(advancedSettings.sampleRate);
@@ -120,41 +125,22 @@ export default function ConvertScreen() {
       return;
     }
     const totalInput = selectedFiles.reduce((acc, f) => acc + (f.size_bytes || 0), 0);
-    if (engineMode === "local") {
-      const q = advancedSettings.quality || 80;
-      const ratio =
-        targetFormat === "webp"
-          ? 0.55 * (q / 82)
-          : targetFormat === "jpg"
-            ? (primaryFile.detected_format === "png" ? 0.35 : 0.85) * (q / 82)
-            : targetFormat === "png"
-              ? 1.4
-              : 1.05;
-      setEstimate({
-        source_size_bytes: totalInput,
-        estimated_output_bytes: totalInput > 0 ? Math.max(256, Math.round(totalInput * ratio)) : null,
-        limitation_notice: getLocalLimitation(primaryFile.detected_format, targetFormat),
-        supported: true,
-      });
-      return;
-    }
-    let active = true;
-    estimateConversion({
-      source_file_id: primaryFile.id,
-      target_format: targetFormat,
-      preset,
-      options: buildOptions(),
-    })
-      .then((res) => {
-        if (active) setEstimate(res);
-      })
-      .catch(() => {
-        if (active) setEstimate(null);
-      });
-    return () => {
-      active = false;
-    };
-  }, [engineMode, primaryFile?.id, selectedFiles.length, targetFormat, preset, advancedSettings.quality, advancedSettings.resolution]);
+    const q = advancedSettings.quality || 80;
+    const ratio =
+      targetFormat === "webp"
+        ? 0.55 * (q / 82)
+        : targetFormat === "jpg"
+          ? (primaryFile.detected_format === "png" ? 0.35 : 0.85) * (q / 82)
+          : targetFormat === "png"
+            ? 1.4
+            : 1.05;
+    setEstimate({
+      source_size_bytes: totalInput,
+      estimated_output_bytes: totalInput > 0 ? Math.max(256, Math.round(totalInput * ratio)) : null,
+      limitation_notice: getLocalLimitation(primaryFile.detected_format, targetFormat),
+      supported: true,
+    });
+  }, [primaryFile?.id, selectedFiles.length, targetFormat, preset, advancedSettings.quality, advancedSettings.resolution]);
 
   const ingestPickedFiles = async (picked: PickedLocalFile[]) => {
     if (!picked.length) return;
@@ -164,12 +150,8 @@ export default function ConvertScreen() {
     try {
       for (let i = 0; i < picked.length; i++) {
         const f = picked[i];
-        setUploadStatus(
-          engineMode === "local"
-            ? `Checking ${f.name} (${i + 1}/${picked.length})...`
-            : `Uploading ${f.name} (${i + 1}/${picked.length})...`
-        );
-        const meta = engineMode === "local" ? await validateAndRegisterLocalFile(f) : await uploadFile(f);
+        setUploadStatus(`Checking ${f.name} (${i + 1}/${picked.length})...`);
+        const meta = await validateAndRegisterLocalFile(f);
         registered.push(meta);
       }
       addSelectedFiles(registered);
@@ -228,13 +210,6 @@ export default function ConvertScreen() {
 
   const handleRemove = async (fileId: string) => {
     removeSelectedFile(fileId);
-    if (engineMode === "cloud") {
-      try {
-        await deleteUploadedFile(fileId);
-      } catch {
-        // ignore
-      }
-    }
   };
 
   const handleConvert = async () => {
@@ -242,43 +217,17 @@ export default function ConvertScreen() {
     setSubmitting(true);
     try {
       const options = buildOptions();
-      if (engineMode === "local") {
-        let lastJob = null;
-        for (let i = 0; i < selectedFiles.length; i++) {
-          const f = selectedFiles[i];
-          setLocalStatus(`Converting ${i + 1}/${selectedFiles.length}...`);
-          lastJob = await runLocalConversionJob(f, targetFormat, preset, options, (_pct, msg) => {
-            setLocalStatus(selectedFiles.length > 1 ? `(${i + 1}/${selectedFiles.length}) ${msg}` : msg);
-          });
-        }
-        if (lastJob) setActiveJob(lastJob);
-        await refreshHistory();
-        router.push("/result");
-        return;
-      }
-
-      if (isBatch) {
-        const batch = await startBatchConversion({
-          items: selectedFiles.map((f) => ({
-            source_file_id: f.id,
-            target_format: targetFormat,
-            options,
-          })),
-          preset,
-          label: `Batch to ${targetFormat.toUpperCase()}`,
+      let lastJob = null;
+      for (let i = 0; i < selectedFiles.length; i++) {
+        const f = selectedFiles[i];
+        setLocalStatus(`Converting ${i + 1}/${selectedFiles.length}...`);
+        lastJob = await runLocalConversionJob(f, targetFormat, preset, options, (_pct, msg) => {
+          setLocalStatus(selectedFiles.length > 1 ? `(${i + 1}/${selectedFiles.length}) ${msg}` : msg);
         });
-        if (batch.jobs[0]) setActiveJob(batch.jobs[0]);
-      } else {
-        const job = await startConversion({
-          source_file_id: primaryFile.id,
-          target_format: targetFormat,
-          preset,
-          options,
-        });
-        setActiveJob(job);
       }
-      refreshHistory();
-      router.push("/progress");
+      if (lastJob) setActiveJob(lastJob);
+      await refreshHistory();
+      router.push("/result");
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to convert file.";
       if (Platform.OS !== "web") Alert.alert("Conversion Error", msg);
@@ -290,11 +239,13 @@ export default function ConvertScreen() {
   };
 
   const defaultAdvKind =
-    primaryFile?.category === "image"
-      ? "Image"
-      : primaryFile?.category === "audio"
-        ? "Audio"
-        : "Video";
+    primaryFile?.category === "video" && targetFormat === "gif"
+      ? "GIF"
+      : primaryFile?.category === "image"
+        ? "Image"
+        : primaryFile?.category === "audio"
+          ? "Audio"
+          : "Video";
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={["top"]}>
@@ -441,6 +392,21 @@ export default function ConvertScreen() {
                       />
                     ))}
                   </View>
+
+                  {/* Inline GIF Options with video preview */}
+                  {primaryFile.category === "video" && targetFormat === "gif" ? (
+                    <GifOptionsCard
+                      videoUri={primaryFile.localUri || primaryFile.preview_url}
+                      trimStart={advancedSettings.gifTrimStart}
+                      trimEnd={advancedSettings.gifTrimEnd}
+                      width={advancedSettings.gifWidth}
+                      loopCount={advancedSettings.gifLoopCount}
+                      onChangeTrimStart={(gifTrimStart) => setAdvancedSettings({ gifTrimStart })}
+                      onChangeTrimEnd={(gifTrimEnd) => setAdvancedSettings({ gifTrimEnd })}
+                      onChangeWidth={(gifWidth) => setAdvancedSettings({ gifWidth })}
+                      onChangeLoopCount={(gifLoopCount) => setAdvancedSettings({ gifLoopCount })}
+                    />
+                  ) : null}
 
                   {/* Advanced settings card row */}
                   <TouchableOpacity

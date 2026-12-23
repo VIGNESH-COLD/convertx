@@ -16,7 +16,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { AppButton, AppInput, Card, Chip, GridTile } from "@/components/UI";
 import { useConversion } from "@/context/ConversionContext";
 import { useTheme } from "@/context/ThemeContext";
-import { runSpecialTool, uploadFile } from "@/services/api";
 import { runLocalToolJob } from "@/services/localConverters";
 import { FONT, RADIUS, SPACE } from "@/theme/design";
 import { SpecialTool } from "@/types/api";
@@ -65,7 +64,7 @@ const TOOL_GROUPS: Array<{
 export default function ToolsScreen() {
   const router = useRouter();
   const { colors } = useTheme();
-  const { engineMode, capabilities, setActiveJob, refreshHistory } = useConversion();
+  const { capabilities, setActiveJob, refreshHistory } = useConversion();
 
   const [selectedTool, setSelectedTool] = useState<SpecialTool | null>(null);
   const [textInput, setTextInput] = useState("");
@@ -125,18 +124,7 @@ export default function ToolsScreen() {
       if (res.canceled || !res.assets) return;
       const next: Array<{ uri: string; name: string; uploadedId?: string }> = [];
       for (const asset of res.assets) {
-        if (engineMode === "local") {
-          next.push({ uri: asset.uri, name: asset.name });
-        } else {
-          const up = await uploadFile({
-            uri: asset.uri,
-            name: asset.name,
-            size: asset.size,
-            mimeType: asset.mimeType,
-            webFile: (asset as unknown as { file?: File }).file,
-          });
-          next.push({ uri: asset.uri, name: up.original_filename, uploadedId: up.id });
-        }
+        next.push({ uri: asset.uri, name: asset.name });
       }
       setPickedFiles((prev) => [...prev, ...next]);
     } catch (err) {
@@ -168,26 +156,15 @@ export default function ToolsScreen() {
         options.quality = Number(textInput) || 60;
       }
 
-      if (engineMode === "local") {
-        const job = await runLocalToolJob(
-          selectedTool.id,
-          pickedFiles.map((f) => ({ uri: f.uri, name: f.name })),
-          options
-        );
-        setSelectedTool(null);
-        setActiveJob(job);
-        await refreshHistory();
-        router.push("/result");
-      } else {
-        const job = await runSpecialTool({
-          tool_id: selectedTool.id,
-          file_ids: pickedFiles.map((f) => f.uploadedId!).filter(Boolean),
-          options,
-        });
-        setSelectedTool(null);
-        setActiveJob(job);
-        router.push("/progress");
-      }
+      const job = await runLocalToolJob(
+        selectedTool.id,
+        pickedFiles.map((f) => ({ uri: f.uri, name: f.name })),
+        options
+      );
+      setSelectedTool(null);
+      setActiveJob(job);
+      await refreshHistory();
+      router.push("/result");
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Tool execution failed";
       if (Platform.OS !== "web") Alert.alert("Tool Error", msg);
@@ -199,7 +176,7 @@ export default function ToolsScreen() {
 
   const canRun = needsTextOnly(selectedTool?.id)
     ? textInput.trim().length > 0
-    : selectedTool?.id === "remove_bg" && engineMode === "local"
+    : selectedTool?.id === "remove_bg"
       ? pickedFiles.length > 0 && aiReady
       : pickedFiles.length > 0;
 
@@ -275,7 +252,7 @@ export default function ToolsScreen() {
               {selectedTool?.description}
             </Text>
 
-            {selectedTool?.id === "remove_bg" && engineMode === "local" ? (
+            {selectedTool?.id === "remove_bg" ? (
               <Card variant="soft" padding={12}>
                 <View style={{ gap: 8 }}>
                   <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>

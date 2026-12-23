@@ -765,8 +765,11 @@ class ConvertXMediaModule : Module() {
       cancelRequested = false
       val outFile = ensureParent(outputPath)
       val fps = (options["fps"] as? Number)?.toInt() ?: 10
-      val maxWidth = (options["maxWidth"] as? Number)?.toInt() ?: 480
-      val maxDurationSec = (options["maxDurationSec"] as? Number)?.toInt() ?: 10
+      val maxWidth = (options["maxWidth"] as? Number)?.toInt() ?: 400
+      val maxDurationSec = (options["maxDurationSec"] as? Number)?.toInt() ?: 60
+      val trimStartSec = (options["trimStartSec"] as? Number)?.toDouble() ?: 0.0
+      val trimEndSec = (options["trimEndSec"] as? Number)?.toDouble() ?: 0.0
+      val loopCount = (options["loopCount"] as? Number)?.toInt() ?: 0
       try {
         FfmpegEngine.convertVideoToGif(
           context = context,
@@ -775,6 +778,9 @@ class ConvertXMediaModule : Module() {
           fps = fps,
           maxWidth = maxWidth,
           maxDurationSec = maxDurationSec,
+          trimStartSec = trimStartSec,
+          trimEndSec = trimEndSec,
+          loopCount = loopCount,
           onProgress = { pct, msg -> sendEvent("onMediaProgress", bundleOf("progress" to pct, "message" to msg)) }
         )
         return@AsyncFunction bundleOf(

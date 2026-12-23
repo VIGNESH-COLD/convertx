@@ -78,7 +78,14 @@ interface NativeConvertXMedia {
   ffmpegVideoToGif(
     inputUri: string,
     outputPath: string,
-    options: { fps?: number; maxWidth?: number; maxDurationSec?: number }
+    options: {
+      fps?: number;
+      maxWidth?: number;
+      maxDurationSec?: number;
+      trimStartSec?: number;
+      trimEndSec?: number;
+      loopCount?: number;
+    }
   ): Promise<MediaConvertResult>;
   ffmpegAudio(
     inputUri: string,
@@ -208,7 +215,14 @@ export async function ffmpegGifToMp4Native(
 export async function ffmpegVideoToGifNative(
   inputUri: string,
   outputPath: string,
-  options: { fps?: number; maxWidth?: number; maxDurationSec?: number } = {}
+  options: {
+    fps?: number;
+    maxWidth?: number;
+    maxDurationSec?: number;
+    trimStartSec?: number;
+    trimEndSec?: number;
+    loopCount?: number;
+  } = {}
 ): Promise<MediaConvertResult> {
   if (!native) throw new Error("FFmpeg GIF conversion requires the ConvertX Android APK.");
   return native.ffmpegVideoToGif(inputUri, outputPath, options);

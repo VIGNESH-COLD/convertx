@@ -4,14 +4,15 @@ import React, { useState } from "react";
 import { ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { GifOptionsCard } from "@/components/GifOptionsCard";
 import { AppButton, Card, Chip } from "@/components/UI";
 import { useConversion } from "@/context/ConversionContext";
 import { useTheme } from "@/context/ThemeContext";
 import { FONT, RADIUS, SPACE } from "@/theme/design";
 
-type AdvKind = "Image" | "Video" | "Audio";
+type AdvKind = "Image" | "Video" | "Audio" | "GIF";
 
-const KINDS: AdvKind[] = ["Image", "Video", "Audio"];
+const KINDS: AdvKind[] = ["Image", "Video", "Audio", "GIF"];
 const RESOLUTIONS = ["360p", "480p", "720p", "1080p", "4K"];
 const ASPECT_RATIOS = ["16:9", "9:16", "4:3", "1:1", "21:9"];
 const FPS_OPTIONS = ["24", "30", "60"];
@@ -34,10 +35,10 @@ export default function AdvancedScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ kind?: string }>();
   const { colors } = useTheme();
-  const { advancedSettings, setAdvancedSettings } = useConversion();
+  const { advancedSettings, setAdvancedSettings, selectedFiles } = useConversion();
 
   const initialKind: AdvKind =
-    params.kind === "Image" || params.kind === "Audio" || params.kind === "Video"
+    params.kind === "Image" || params.kind === "Audio" || params.kind === "Video" || params.kind === "GIF"
       ? params.kind
       : "Video";
 
@@ -51,10 +52,19 @@ export default function AdvancedScreen() {
   const [aspectRatio, setAspectRatio] = useState(advancedSettings.aspectRatio);
   const [fps, setFps] = useState(advancedSettings.fps);
   const [gifDuration, setGifDuration] = useState(advancedSettings.gifDuration);
+  const [gifTrimStart, setGifTrimStart] = useState(advancedSettings.gifTrimStart);
+  const [gifTrimEnd, setGifTrimEnd] = useState(advancedSettings.gifTrimEnd);
+  const [gifWidth, setGifWidth] = useState(advancedSettings.gifWidth);
+  const [gifLoopCount, setGifLoopCount] = useState(advancedSettings.gifLoopCount);
   const [videoBitrateKbps, setVideoBitrateKbps] = useState(advancedSettings.videoBitrateKbps);
   const [audioBitrate, setAudioBitrate] = useState(advancedSettings.audioBitrate);
   const [sampleRate, setSampleRate] = useState(advancedSettings.sampleRate);
   const [channels, setChannels] = useState(advancedSettings.channels);
+
+  const previewVideoUri =
+    selectedFiles[0]?.category === "video"
+      ? selectedFiles[0].localUri || selectedFiles[0].preview_url
+      : null;
 
   const handleApply = () => {
     setAdvancedSettings({
@@ -65,6 +75,10 @@ export default function AdvancedScreen() {
       aspectRatio,
       fps,
       gifDuration,
+      gifTrimStart,
+      gifTrimEnd,
+      gifWidth,
+      gifLoopCount,
       videoBitrateKbps,
       audioBitrate,
       sampleRate,
@@ -332,6 +346,20 @@ export default function AdvancedScreen() {
               ))}
             </View>
           </>
+        ) : null}
+
+        {kind === "GIF" ? (
+          <GifOptionsCard
+            videoUri={previewVideoUri}
+            trimStart={gifTrimStart}
+            trimEnd={gifTrimEnd}
+            width={gifWidth}
+            loopCount={gifLoopCount}
+            onChangeTrimStart={setGifTrimStart}
+            onChangeTrimEnd={setGifTrimEnd}
+            onChangeWidth={setGifWidth}
+            onChangeLoopCount={setGifLoopCount}
+          />
         ) : null}
 
         <View style={{ flex: 1, minHeight: 8 }} />

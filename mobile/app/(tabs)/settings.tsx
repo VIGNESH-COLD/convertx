@@ -5,10 +5,8 @@ import React, { useEffect, useState } from "react";
 import { Platform, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { AppButton, AppInput, Card, CheckBox, Chip } from "@/components/UI";
-import { useConversion } from "@/context/ConversionContext";
+import { Card, CheckBox, Chip } from "@/components/UI";
 import { ThemeMode, useTheme } from "@/context/ThemeContext";
-import { checkHealth, getApiBaseUrl, setApiBaseUrl } from "@/services/api";
 import { clearTempCache, getStorageUsageBytes } from "@/services/localStorage";
 import { FONT, RADIUS, SPACE } from "@/theme/design";
 import { formatBytes } from "@/utils/format";
@@ -26,12 +24,9 @@ const PREF_NOTIFY_KEY = "convertx_pref_notifications";
 
 export default function SettingsScreen() {
   const { colors, mode, setMode } = useTheme();
-  const { engineMode, setEngineMode, refreshCapabilities } = useConversion();
 
-  const [apiUrl, setApiUrl] = useState("");
   const [savedNotice, setSavedNotice] = useState("");
   const [storageStats, setStorageStats] = useState({ outputsBytes: 0, tempBytes: 0, freeBytes: 0, totalBytes: 0 });
-  const [engines, setEngines] = useState<Record<string, boolean>>({});
   const [aiStatus, setAiStatus] = useState<AiModelStatus | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiMsg, setAiMsg] = useState("");
@@ -51,7 +46,6 @@ export default function SettingsScreen() {
   };
 
   useEffect(() => {
-    getApiBaseUrl().then(setApiUrl);
     refreshStorage();
     refreshAiStatus();
     AsyncStorage.getItem(PREF_CLEANUP_KEY).then((v) => {
@@ -60,12 +54,7 @@ export default function SettingsScreen() {
     AsyncStorage.getItem(PREF_NOTIFY_KEY).then((v) => {
       if (v === "0") setNotificationsEnabled(false);
     }).catch(() => {});
-    if (engineMode === "cloud") {
-      checkHealth()
-        .then((h) => setEngines(h.engines || {}))
-        .catch(() => {});
-    }
-  }, [engineMode]);
+  }, []);
 
   const toggleAutoCleanup = (val: boolean) => {
     setAutoCleanup(val);
@@ -102,19 +91,6 @@ export default function SettingsScreen() {
     } finally {
       setAiBusy(false);
     }
-  };
-
-  const handleSaveUrl = async () => {
-    await setApiBaseUrl(apiUrl);
-    await refreshCapabilities();
-    try {
-      const h = await checkHealth();
-      setEngines(h.engines || {});
-      setSavedNotice("Connected to cloud backend!");
-    } catch {
-      setSavedNotice("Saved, but cloud server is unreachable.");
-    }
-    setTimeout(() => setSavedNotice(""), 3500);
   };
 
   const handleClearCache = async () => {
@@ -163,25 +139,6 @@ export default function SettingsScreen() {
               style={{ flex: 1 }}
             />
           ))}
-        </View>
-
-        {/* Where files convert */}
-        <Text style={{ fontFamily: FONT.extrabold, fontSize: 15, color: colors.text, marginTop: 6 }}>
-          Where files convert
-        </Text>
-        <View style={{ flexDirection: "row", gap: SPACE.segGap }}>
-          <Chip
-            label="On this phone"
-            active={engineMode === "local"}
-            onPress={() => setEngineMode("local")}
-            style={{ flex: 1 }}
-          />
-          <Chip
-            label="Optional cloud"
-            active={engineMode === "cloud"}
-            onPress={() => setEngineMode("cloud")}
-            style={{ flex: 1 }}
-          />
         </View>
 
         {/* Storage */}
@@ -311,40 +268,6 @@ export default function SettingsScreen() {
             </Text>
           ) : null}
         </Card>
-
-        {/* Optional Cloud Server URL */}
-        {engineMode === "cloud" ? (
-          <Card padding={16}>
-            <View style={{ gap: 10 }}>
-              <Text style={{ fontFamily: FONT.semibold, fontSize: 14, color: colors.text }}>
-                Cloud server URL
-              </Text>
-              <AppInput
-                value={apiUrl}
-                onChangeText={setApiUrl}
-                autoCapitalize="none"
-                placeholder="https://your-convertx-api.example.com"
-              />
-              <AppButton label="Save and test" onPress={handleSaveUrl} />
-              {Object.keys(engines).length > 0 ? (
-                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                  {Object.entries(engines).map(([name, ok]) => (
-                    <Text
-                      key={name}
-                      style={{
-                        fontFamily: FONT.semibold,
-                        fontSize: 12.5,
-                        color: ok ? colors.acc : colors.bad,
-                      }}
-                    >
-                      {ok ? "✓" : "✕"} {name}
-                    </Text>
-                  ))}
-                </View>
-              ) : null}
-            </View>
-          </Card>
-        ) : null}
 
         {savedNotice ? (
           <Text style={{ fontFamily: FONT.semibold, fontSize: 12.5, color: colors.acc, textAlign: "center" }}>

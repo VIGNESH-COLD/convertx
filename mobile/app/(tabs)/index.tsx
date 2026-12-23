@@ -20,12 +20,17 @@ import { resolveAbsoluteUrl } from "@/services/api";
 import { FONT, RADIUS, SPACE } from "@/theme/design";
 import { formatBytes, formatRelativeDate } from "@/utils/format";
 
-const DEFAULT_FAVS = [
-  { favorite_key: "pdf-docx", label: "PDF to Word", category: "document", source_format: "pdf", target_format: "docx" },
-  { favorite_key: "docx-pdf", label: "Word to PDF", category: "document", source_format: "docx", target_format: "pdf" },
-  { favorite_key: "heic-jpg", label: "HEIC to JPG", category: "image", source_format: "heic", target_format: "jpg" },
-  { favorite_key: "mp4-mp3", label: "Video to MP3", category: "video", source_format: "mp4", target_format: "mp3" },
-];
+const CATEGORY_FILTERS = [
+  { id: "all", label: "All" },
+  { id: "document", label: "Documents" },
+  { id: "image", label: "Images" },
+  { id: "video", label: "Video" },
+  { id: "audio", label: "Audio" },
+  { id: "archive", label: "Archives" },
+  { id: "other", label: "Data" },
+] as const;
+
+type CategoryFilterId = (typeof CATEGORY_FILTERS)[number]["id"];
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -33,7 +38,6 @@ export default function HomeScreen() {
   const {
     capabilities,
     history,
-    favorites,
     refreshCapabilities,
     refreshHistory,
     setPresetShortcut,
@@ -41,6 +45,7 @@ export default function HomeScreen() {
   } = useConversion();
 
   const [query, setQuery] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState<CategoryFilterId>("all");
   const [refreshing, setRefreshing] = useState(false);
 
   const onRefresh = async () => {
@@ -49,29 +54,45 @@ export default function HomeScreen() {
     setRefreshing(false);
   };
 
-  const favTiles = useMemo(() => {
-    if (favorites.length >= 4) return favorites.slice(0, 4);
-    const seen = new Set(favorites.map((f) => f.favorite_key));
-    return [...favorites, ...DEFAULT_FAVS.filter((d) => !seen.has(d.favorite_key))].slice(0, 4);
-  }, [favorites]);
+  const allConversions = useMemo(() => {
+    const items: Array<{
+      key: string;
+      source: string;
+      target: string;
+      label: string;
+      category: string;
+    }> = [];
+    for (const [source, targets] of Object.entries(capabilities.matrix)) {
+      const category = capabilities.formats[source]?.category || "other";
+      for (const target of targets) {
+        items.push({
+          key: `${source}->${target}`,
+          source,
+          target,
+          label: `${source.toUpperCase()} → ${target.toUpperCase()}`,
+          category,
+        });
+      }
+    }
+    return items;
+  }, [capabilities.matrix, capabilities.formats]);
 
-  const matchingShortcuts = useMemo(() => {
+  const filteredConversions = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return [];
-    const pool = [...DEFAULT_FAVS.map((d) => ({ id: d.favorite_key, source: d.source_format, target: d.target_format, label: d.label, category: d.category })), ...capabilities.popular];
-    const seen = new Set<string>();
-    return pool.filter((item) => {
-      const key = `${item.source}-${item.target}`;
-      if (seen.has(key)) return false;
-      const hit =
+    return allConversions.filter((item) => {
+      if (selectedCategory !== "all" && item.category !== selectedCategory) {
+        return false;
+      }
+      if (!q) return true;
+      return (
         item.label.toLowerCase().includes(q) ||
         item.source.toLowerCase().includes(q) ||
         item.target.toLowerCase().includes(q) ||
-        item.category.toLowerCase().includes(q);
-      if (hit) seen.add(key);
-      return hit;
+        `${item.source} to ${item.target}`.includes(q) ||
+        item.category.toLowerCase().includes(q)
+      );
     });
-  }, [query, capabilities.popular]);
+  }, [allConversions, query, selectedCategory]);
 
   const latestJob = history[0] || null;
 
@@ -154,47 +175,51 @@ export default function HomeScreen() {
           accessibilityLabel="Search conversions"
         />
 
-        {query.trim().length > 0 ? (
-          matchingShortcuts.length === 0 ? (
-            <Card>
-              <Text style={{ fontFamily: FONT.regular, fontSize: 12.5, color: colors.mute }}>
-                No conversion matches "{query.trim()}".
-              </Text>
-            </Card>
-          ) : (
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: SPACE.gridGap }}>
-              {matchingShortcuts.slice(0, 6).map((item) => (
-                <GridTile
-                  key={`${item.source}-${item.target}`}
-                  title={item.label}
-                  style={{ width: "48.8%" }}
-                  centered
-                  onPress={() => handleShortcutPress(item.source, item.target)}
-                />
-              ))}
-            </View>
-          )
-        ) : null}
+        {/* All Conversions with Category Chips */}
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 6 }}>
+          <Text style={{ fontFamily: FONT.extrabold, fontSize: 15, color: colors.text }}>
+            All conversions
+          </Text>
+          <Text style={{ fontFamily: FONT.regular, fontSize: 12.5, color: colors.mute }}>
+            {filteredConversions.length} pairs
+          </Text>
+        </View>
 
-        {/* Favourites 2x2 Grid */}
-        <Text style={{ fontFamily: FONT.extrabold, fontSize: 15, color: colors.text, marginTop: 6 }}>
-          Favourites
-        </Text>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: SPACE.gridGap }}>
-          {favTiles.map((fav) => (
-            <GridTile
-              key={fav.favorite_key}
-              title={fav.label}
-              centered
-              style={{ width: "48.8%" }}
-              onPress={() =>
-                fav.source_format && fav.target_format
-                  ? handleShortcutPress(fav.source_format, fav.target_format)
-                  : router.push("/(tabs)/tools")
-              }
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: 8, paddingVertical: 2 }}
+        >
+          {CATEGORY_FILTERS.map((cat) => (
+            <Chip
+              key={cat.id}
+              label={cat.label}
+              compact
+              active={selectedCategory === cat.id}
+              onPress={() => setSelectedCategory(cat.id)}
             />
           ))}
-        </View>
+        </ScrollView>
+
+        {filteredConversions.length === 0 ? (
+          <Card>
+            <Text style={{ fontFamily: FONT.regular, fontSize: 12.5, color: colors.mute }}>
+              No conversion matches "{query.trim()}".
+            </Text>
+          </Card>
+        ) : (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: SPACE.gridGap }}>
+            {filteredConversions.map((item) => (
+              <GridTile
+                key={item.key}
+                title={item.label}
+                centered
+                style={{ width: "48.8%" }}
+                onPress={() => handleShortcutPress(item.source, item.target)}
+              />
+            ))}
+          </View>
+        )}
 
         {/* Recent Card */}
         <Text style={{ fontFamily: FONT.extrabold, fontSize: 15, color: colors.text, marginTop: 6 }}>

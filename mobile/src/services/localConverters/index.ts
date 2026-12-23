@@ -171,10 +171,21 @@ export async function runLocalConversionJob(
       try {
         if (tgt === "gif") {
           onProgress?.(10, "Encoding high-quality GIF (FFmpeg palettegen)...");
+          const rawWidth = options.max_width;
+          const maxWidth =
+            rawWidth === undefined || rawWidth === null || rawWidth === ""
+              ? 400
+              : Math.max(0, Math.min(10000, Number(rawWidth) || 0));
+          const loopCount = Math.max(0, Math.min(10000, Number(options.loop_count) || 0));
+          const trimStartSec = Math.max(0, Number(options.trim_start_sec) || 0);
+          const trimEndSec = Math.max(0, Number(options.trim_end_sec) || 0);
           const r = await ffmpegVideoToGifNative(inputUri, outUri, {
             fps: Number(options.fps) || 10,
-            maxWidth: Number(options.max_width) || 480,
-            maxDurationSec: Number(options.max_duration_sec) || 10,
+            maxWidth,
+            maxDurationSec: Number(options.max_duration_sec) || 60,
+            trimStartSec,
+            trimEndSec,
+            loopCount,
           });
           res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: "gif" };
         } else if (["mp3", "wav", "aac", "m4a", "flac", "ogg"].includes(tgt)) {

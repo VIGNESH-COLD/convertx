@@ -184,7 +184,7 @@ export const LOCAL_LIMITATIONS: Record<string, string> = {
   "xlsx->pdf": "Renders the active worksheet as a clean HTML table PDF on-device.",
   "csv->pdf": "Renders up to 500 rows cleanly as a paginated PDF table on-device.",
   "zip->7z": "7Z compression uses pure-Java LZMA2; very large archives may take longer on mobile CPUs.",
-  "rar->zip": "Offline RAR extraction supports unencrypted RAR4 archives via Junrar 8.1.2 (RAR5/password-protected RAR requires Cloud mode).",
+  "rar->zip": "Offline RAR extraction supports unencrypted RAR4 archives via Junrar 8.1.2 (RAR5/password-protected RAR is not supported on device).",
 };
 
 export const LOCAL_PRESETS: SmartPreset[] = [

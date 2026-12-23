@@ -2,7 +2,7 @@
   "expo": {
     "name": "ConvertX",
     "slug": "convertx",
-    "version": "1.0.5",
+    "version": "1.0.6",
     "orientation": "portrait",
     "scheme": "convertx",
     "userInterfaceStyle": "automatic",
@@ -22,7 +22,7 @@
       }
     },
     "android": {
-      "versionCode": 6,
+      "versionCode": 7,
       "package": "com.convertx.app",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
@@ -45,9 +45,6 @@
       "expo-document-picker",
       "expo-sqlite",
       "expo-font"
-    ],
-    "extra": {
-      "apiBaseUrl": "http://localhost:8000"
-    }
+    ]
   }
 }
