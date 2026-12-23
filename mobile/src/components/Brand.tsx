@@ -6,7 +6,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import Svg, { Circle } from "react-native-svg";
+import Svg, { Circle, Path, Rect } from "react-native-svg";
 
 import { useTheme } from "@/context/ThemeContext";
 import { FONT } from "@/theme/design";
@@ -14,19 +14,43 @@ import { getFormatBadgeLabel } from "@/utils/format";
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
-export function ConvertXLogo() {
+export function ConvertXMark({ size = 32 }: { size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 1024 1024">
+      <Rect width="1024" height="1024" rx="230" fill="#D7120A" />
+      <Path
+        d="M308 192H600L768 360V780Q768 832 716 832H308Q256 832 256 780V244Q256 192 308 192Z"
+        fill="#FFFFFF"
+      />
+      <Path d="M600 192V308Q600 360 652 360H768Z" fill="#FFC4BF" />
+      <Path
+        d="M360 512H656M584 440L656 512L584 584M664 680H368M440 608L368 680L440 752"
+        fill="none"
+        stroke="#D7120A"
+        strokeWidth={56}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+export function ConvertXLogo({ size = 32 }: { size?: number }) {
   const { colors } = useTheme();
   return (
-    <Text
-      style={{
-        fontFamily: FONT.extrabold,
-        fontSize: 28,
-        lineHeight: 34,
-        color: colors.text,
-      }}
-    >
-      ConvertX
-    </Text>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+      <ConvertXMark size={size} />
+      <Text
+        style={{
+          fontFamily: FONT.extrabold,
+          fontSize: 28,
+          lineHeight: 34,
+          color: colors.text,
+        }}
+      >
+        ConvertX
+      </Text>
+    </View>
   );
 }
 
