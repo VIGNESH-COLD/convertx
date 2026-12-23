@@ -228,23 +228,28 @@ object FfmpegEngine {
           args.addAll(listOf("-c:v", "mpeg4", "-q:v", qScale, "-c:a", "libmp3lame", "-b:a", ab))
         }
         "webm" -> {
-          val vp9Crf = when (preset) {
-            "high_quality" -> "26"
-            "small_size" -> "38"
-            else -> "32"
+          val vp8Crf = when (preset) {
+            "high_quality" -> "8"
+            "small_size" -> "20"
+            else -> "12"
+          }
+          val vp8Bitrate = if (videoBitrateKbps > 0) {
+            "${videoBitrateKbps}k"
+          } else {
+            when (preset) {
+              "high_quality" -> "2M"
+              "small_size" -> "500k"
+              else -> "1M"
+            }
           }
           args.addAll(
             listOf(
-              "-c:v", "libvpx-vp9",
+              "-c:v", "libvpx",
               "-pix_fmt", "yuv420p",
-              "-crf", vp9Crf,
-              "-b:v", if (videoBitrateKbps > 0) "${videoBitrateKbps}k" else "0",
+              "-crf", vp8Crf,
+              "-b:v", vp8Bitrate,
               "-deadline", "good",
               "-cpu-used", "4",
-              "-row-mt", "0",
-              "-auto-alt-ref", "0",
-              "-lag-in-frames", "0",
-              "-g", "30",
               "-c:a", "libopus",
               "-b:a", ab
             )
@@ -401,7 +406,14 @@ object FfmpegEngine {
 
       args.add(outputFile.absolutePath)
       onProgress(5.0, "Starting FFmpeg audio encoder (${fmt.uppercase()})...")
-      runSession(args.toTypedArray(), durationMs, onProgress, "Encoding ${fmt.uppercase()}")
+      try {
+        runSession(args.toTypedArray(), durationMs, onProgress, "Encoding ${fmt.uppercase()}")
+      } catch (e: RuntimeException) {
+        if (e.message?.contains("Output file does not contain any stream", ignoreCase = true) == true) {
+          throw RuntimeException("This file does not contain an audio track to extract.", e)
+        }
+        throw e
+      }
       onProgress(100.0, "${fmt.uppercase()} ready")
     } finally {
       tempCopy?.delete()

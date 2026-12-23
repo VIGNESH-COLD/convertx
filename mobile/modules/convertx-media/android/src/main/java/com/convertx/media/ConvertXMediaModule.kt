@@ -273,15 +273,21 @@ class ConvertXMediaModule : Module() {
   }
 
   private fun runTransformer(
-    transformer: Transformer,
     outputFile: File,
     promise: Promise,
-    composeBlock: () -> Unit
+    transformerFactory: () -> Transformer,
+    composeBlock: (Transformer) -> Unit
   ) {
     mainHandler.post {
       try {
         activeTransformer?.cancel()
       } catch (_: Exception) {
+      }
+      val transformer = try {
+        transformerFactory()
+      } catch (e: Exception) {
+        promise.reject("ERR_START", e.message ?: "Could not initialize media transformer", e)
+        return@post
       }
       activeTransformer = transformer
       val startMs = System.currentTimeMillis()
@@ -316,7 +322,7 @@ class ConvertXMediaModule : Module() {
       }
       transformer.addListener(listener)
       try {
-        composeBlock()
+        composeBlock(transformer)
         startProgressPolling(transformer, startMs)
       } catch (e: Exception) {
         stopProgressPolling()
@@ -413,11 +419,6 @@ class ConvertXMediaModule : Module() {
         )
       }
 
-      val transformer = Transformer.Builder(context)
-        .setTransformationRequest(requestBuilder.build())
-        .setEncoderFactory(encoderFactoryBuilder.build())
-        .build()
-
       val videoEffects = if (targetHeight > 0) {
         listOf(Presentation.createForHeight(targetHeight))
       } else {
@@ -430,26 +431,31 @@ class ConvertXMediaModule : Module() {
         .setRemoveAudio(removeAudio)
         .build()
 
-      runTransformer(transformer, outFile, promise) {
+      runTransformer(outFile, promise, {
+        Transformer.Builder(context)
+          .setTransformationRequest(requestBuilder.build())
+          .setEncoderFactory(encoderFactoryBuilder.build())
+          .build()
+      }) { transformer ->
         transformer.start(editedItem, outFile.absolutePath)
       }
     }
 
     AsyncFunction("extractAudio") { inputUri: String, outputPath: String, promise: Promise ->
       val outFile = ensureParent(outputPath)
-      val transformer = Transformer.Builder(context)
-        .setTransformationRequest(
-          TransformationRequest.Builder()
-            .setAudioMimeType(MimeTypes.AUDIO_AAC)
-            .build()
-        )
-        .build()
-
       val editedItem = EditedMediaItem.Builder(MediaItem.fromUri(parseUri(inputUri)))
         .setRemoveVideo(true)
         .build()
 
-      runTransformer(transformer, outFile, promise) {
+      runTransformer(outFile, promise, {
+        Transformer.Builder(context)
+          .setTransformationRequest(
+            TransformationRequest.Builder()
+              .setAudioMimeType(MimeTypes.AUDIO_AAC)
+              .build()
+          )
+          .build()
+      }) { transformer ->
         transformer.start(editedItem, outFile.absolutePath)
       }
     }
@@ -493,16 +499,16 @@ class ConvertXMediaModule : Module() {
       )
       val composition = Composition.Builder(listOf(videoSeq, audioSeq)).build()
 
-      val transformer = Transformer.Builder(context)
-        .setTransformationRequest(
-          TransformationRequest.Builder()
-            .setVideoMimeType(MimeTypes.VIDEO_H264)
-            .setAudioMimeType(MimeTypes.AUDIO_AAC)
-            .build()
-        )
-        .build()
-
-      runTransformer(transformer, outFile, promise) {
+      runTransformer(outFile, promise, {
+        Transformer.Builder(context)
+          .setTransformationRequest(
+            TransformationRequest.Builder()
+              .setVideoMimeType(MimeTypes.VIDEO_H264)
+              .setAudioMimeType(MimeTypes.AUDIO_AAC)
+              .build()
+          )
+          .build()
+      }) { transformer ->
         transformer.start(composition, outFile.absolutePath)
       }
     }
