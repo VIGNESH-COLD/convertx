@@ -2,11 +2,11 @@
   "expo": {
     "name": "ConvertX",
     "slug": "convertx",
-    "version": "1.0.4",
+    "version": "1.0.5",
     "orientation": "portrait",
     "scheme": "convertx",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": false,
+    "newArchEnabled": true,
     "icon": "./assets/icon.png",
     "splash": {
       "image": "./assets/splash-icon.png",
@@ -22,7 +22,7 @@
       }
     },
     "android": {
-      "versionCode": 5,
+      "versionCode": 6,
       "package": "com.convertx.app",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",

@@ -74,7 +74,7 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease \
-            -PreactNativeArchitectures=arm64-v8a \
+            -PreactNativeArchitectures=arm64-v8a,x86_64 \
             --no-daemon \
             --stacktrace
 
@@ -85,6 +85,7 @@ jobs:
           SHA256=$(sha256sum convertx.apk | awk '{print $1}')
           BYTES=$(stat -c%s convertx.apk)
           MB=$(awk "BEGIN {printf \"%.1f\", $BYTES / (1024*1024)}")
+          ABIS=$(python3 -c "import zipfile; z=zipfile.ZipFile('convertx.apk'); print(', '.join(sorted({p.split('/')[1] for p in z.namelist() if p.startswith('lib/')})))")
           SHORT_SHA=$(git rev-parse --short HEAD)
           VERSION=$(node -p "require('./mobile/app.json').expo.version")
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
@@ -99,7 +100,7 @@ jobs:
           Runs 24/7 directly on your phone — **no server, no login, and no internet required**.
 
           ### Release Details
-          - **File:** \`convertx.apk\` (**${MB} MB**, \`${BYTES}\` bytes, \`arm64-v8a\`)
+          - **File:** \`convertx.apk\` (**${MB} MB**, \`${BYTES}\` bytes, \`${ABIS}\`)
           - **Commit:** \`${SHORT_SHA}\`
           - **SHA-256:** \`${SHA256}\`
 
