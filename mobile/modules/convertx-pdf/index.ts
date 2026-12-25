@@ -32,6 +32,10 @@ interface NativeConvertXPdf {
   compressPdf(inputUri: string, outputPath: string, level: string): Promise<PdfConvertResult>;
   protectPdf(inputUri: string, outputPath: string, password: string): Promise<PdfConvertResult>;
   unlockPdf(inputUri: string, outputPath: string, password: string): Promise<PdfConvertResult>;
+  ocrPdf(inputUri: string, outputPath: string, language: string): Promise<PdfConvertResult>;
+  ocrImage(inputUri: string, outputPath: string, language: string): Promise<PdfConvertResult>;
+  getAvailableOcrLanguages(): Promise<string[]>;
+  cancelOcr(): Promise<boolean>;
   addListener?(eventName: string, listener: (event: PdfProgressEvent) => void): EventSubscription;
 }
 
@@ -47,6 +51,34 @@ export async function getPdfPageCount(inputUri: string): Promise<number> {
 export async function pdfToTextNative(inputUri: string, outputPath: string): Promise<PdfConvertResult> {
   if (!native) throw new Error("PDF → TXT requires the Android app build.");
   return native.pdfToText(inputUri, outputPath);
+}
+
+export async function ocrPdfNative(
+  inputUri: string,
+  outputPath: string,
+  language = "eng"
+): Promise<PdfConvertResult> {
+  if (!native) throw new Error("Offline OCR requires the Android app build.");
+  return native.ocrPdf(inputUri, outputPath, language);
+}
+
+export async function ocrImageNative(
+  inputUri: string,
+  outputPath: string,
+  language = "eng"
+): Promise<PdfConvertResult> {
+  if (!native) throw new Error("Offline image OCR requires the Android app build.");
+  return native.ocrImage(inputUri, outputPath, language);
+}
+
+export async function getAvailableOcrLanguages(): Promise<string[]> {
+  if (!native) return [];
+  return native.getAvailableOcrLanguages();
+}
+
+export async function cancelOcrNative(): Promise<boolean> {
+  if (!native) return false;
+  return native.cancelOcr();
 }
 
 export async function pdfToImageNative(

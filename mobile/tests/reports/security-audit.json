@@ -1,0 +1,52 @@
+{
+  "generated_at": "2026-12-25T09:01:16.554Z",
+  "checks": [
+    {
+      "name": "Removed backend",
+      "pass": true
+    },
+    {
+      "name": "Removed docker-compose.yml",
+      "pass": true
+    },
+    {
+      "name": "Removed render.yaml",
+      "pass": true
+    },
+    {
+      "name": "Removed mobile/src/services/api.ts",
+      "pass": true
+    },
+    {
+      "name": "Removed mobile/src/services/ws.ts",
+      "pass": true
+    },
+    {
+      "name": "Zero remote/backend code references",
+      "pass": true,
+      "detail": "clean"
+    },
+    {
+      "name": "Archive path traversal guard",
+      "pass": true
+    },
+    {
+      "name": "Archive bomb size guard (150 MB)",
+      "pass": true
+    },
+    {
+      "name": "Archive symlink/device guard",
+      "pass": true
+    },
+    {
+      "name": "Structural XMLValidator checks",
+      "pass": true
+    },
+    {
+      "name": "Release APK excludes android.permission.INTERNET",
+      "pass": true
+    }
+  ],
+  "passed": 11,
+  "failed": 0
+}

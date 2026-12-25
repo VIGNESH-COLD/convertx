@@ -1,12 +1,12 @@
 {
   "name": "convertx-mobile",
-  "version": "1.0.9",
+  "version": "1.1.0",
   "main": "expo-router/entry",
   "private": true,
   "scripts": {
     "start": "expo start",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/offlineEngines.test.mjs",

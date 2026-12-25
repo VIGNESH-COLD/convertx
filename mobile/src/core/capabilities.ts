@@ -173,7 +173,7 @@ export const LOCAL_LIMITATIONS: Record<string, string> = {
   "svg->png": "Rendered natively via AndroidSVG (max 1024px edge by default; external linked fonts/images are skipped).",
   "pdf->png": "Renders page 1 as PNG. Use Tools → PDF to images to export all pages into a ZIP.",
   "pdf->jpg": "Renders page 1 as JPG. Use Tools → PDF to images to export all pages into a ZIP.",
-  "pdf->txt": "Extracts selectable text. Scanned image-only PDFs require OCR.",
+  "pdf->txt": "Extracts selectable text via PDFBox-Android; scanned image-only PDFs automatically fall back to bundled offline Tesseract 5 OCR (English).",
   "mp4->mp4": "Re-encodes/compresses offline using FFmpeg libx264 (or hardware Media3).",
   "mp4->webm": "Encoded offline with FFmpeg VP8 (libvpx) + Opus for broad mobile compatibility.",
   "mp4->avi": "Encoded offline with FFmpeg MPEG-4 + MP3 (LAME) for broad legacy player compatibility.",
@@ -343,7 +343,7 @@ export const LOCAL_TOOLS: SpecialTool[] = [
   {
     id: "remove_bg",
     title: "Remove Background (AI)",
-    description: "Optional on-device U2-Netp cutout (4.6 MB one-time download)",
+    description: "100% offline U2-Netp cutout (bundled inside APK)",
     category: "image",
     multiple: false,
     accepted: ["jpg", "png", "webp", "bmp", "heic"],

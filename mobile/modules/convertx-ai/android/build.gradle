@@ -19,8 +19,7 @@ android {
     jniLibs {
       excludes += [
         "lib/armeabi-v7a/libonnxruntime*.so",
-        "lib/x86/libonnxruntime*.so",
-        "lib/x86_64/libonnxruntime*.so"
+        "lib/x86/libonnxruntime*.so"
       ]
     }
     resources {

@@ -111,22 +111,41 @@ export function convertStructuredDataString(
       return { output: JSON.stringify(parsed, null, 2), mime: "application/json" };
     }
     if (tgt === "csv") {
-      // Flatten first nested array or object collection
-      const findRows = (obj: unknown): Record<string, unknown>[] => {
-        if (Array.isArray(obj)) return obj.filter((x) => x && typeof x === "object") as Record<string, unknown>[];
+      // Unwrap XML container objects & arrays (handles both single-item and multi-item XML)
+      const unwrapXml = (obj: unknown): Record<string, unknown>[] => {
+        if (Array.isArray(obj)) {
+          return obj.map((x) => (x && typeof x === "object" ? (x as Record<string, unknown>) : { value: x }));
+        }
         if (obj && typeof obj === "object") {
-          for (const val of Object.values(obj as Record<string, unknown>)) {
-            if (Array.isArray(val)) return val.map((x) => (typeof x === "object" && x ? (x as Record<string, unknown>) : { value: x }));
+          const entries = Object.entries(obj as Record<string, unknown>).filter(([k]) => !k.startsWith("?"));
+          // Prefer nested array properties
+          for (const [, val] of entries) {
+            if (Array.isArray(val)) return unwrapXml(val);
           }
-          for (const val of Object.values(obj as Record<string, unknown>)) {
-            const nested = findRows(val);
-            if (nested.length) return nested;
+          // Unwrap single wrapper object (e.g. <root><item>...</item></root>)
+          if (entries.length === 1 && entries[0][1] && typeof entries[0][1] === "object") {
+            return unwrapXml(entries[0][1]);
           }
-          return [obj as Record<string, unknown>];
+          // Flatten any remaining nested objects into dot-notation columns
+          const flat: Record<string, unknown> = {};
+          const flatten = (o: Record<string, unknown>, prefix = "") => {
+            for (const [k, v] of Object.entries(o)) {
+              const key = prefix ? `${prefix}.${k}` : k;
+              if (v && typeof v === "object" && !Array.isArray(v)) {
+                flatten(v as Record<string, unknown>, key);
+              } else if (Array.isArray(v)) {
+                flat[key] = JSON.stringify(v);
+              } else {
+                flat[key] = v;
+              }
+            }
+          };
+          flatten(Object.fromEntries(entries));
+          return [flat];
         }
         return [{ value: obj }];
       };
-      const ws = XLSX.utils.json_to_sheet(findRows(parsed));
+      const ws = XLSX.utils.json_to_sheet(unwrapXml(parsed));
       return { output: XLSX.utils.sheet_to_csv(ws), mime: "text/csv" };
     }
     if (tgt === "txt") {
@@ -173,32 +192,51 @@ export async function convertDataOrSpreadsheetLocally(
   if (src === "xlsx") {
     const b64 = await FileSystem.readAsStringAsync(inputUri, { encoding: FileSystem.EncodingType.Base64 });
     const wb = XLSX.read(b64, { type: "base64" });
-    const ws = wb.Sheets[wb.SheetNames[0]];
-    onProgress?.(60, `Converting worksheet to ${tgt.toUpperCase()}...`);
+    const sheetNames = wb.SheetNames;
+    const firstWs = wb.Sheets[sheetNames[0]];
+    onProgress?.(60, `Converting ${sheetNames.length} worksheet(s) to ${tgt.toUpperCase()}...`);
     if (tgt === "csv") {
-      return writeTextOutput(XLSX.utils.sheet_to_csv(ws), outName, "text/csv", "csv");
+      return writeTextOutput(XLSX.utils.sheet_to_csv(firstWs), outName, "text/csv", "csv");
     }
     if (tgt === "json") {
+      const jsonPayload =
+        sheetNames.length > 1
+          ? Object.fromEntries(
+              sheetNames.map((name) => [name, XLSX.utils.sheet_to_json(wb.Sheets[name], { defval: "" })])
+            )
+          : XLSX.utils.sheet_to_json(firstWs, { defval: "" });
       return writeTextOutput(
-        JSON.stringify(XLSX.utils.sheet_to_json(ws, { defval: "" }), null, 2),
+        JSON.stringify(jsonPayload, null, 2),
         outName,
         "application/json",
         "json"
       );
     }
     if (tgt === "txt") {
-      const rows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1 });
-      return writeTextOutput(
-        rows.map((r) => r.map((c) => String(c ?? "")).join("\t")).join("\n"),
-        outName,
-        "text/plain",
-        "txt"
-      );
+      const sections = sheetNames.map((name) => {
+        const rows = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1 });
+        const body = rows.map((r) => r.map((c) => String(c ?? "")).join("\t")).join("\n");
+        return sheetNames.length > 1 ? `=== ${name} ===\n${body}` : body;
+      });
+      return writeTextOutput(sections.join("\n\n"), outName, "text/plain", "txt");
     }
-    const rows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1 });
-    const html = rowsToStyledHtml(rows, stem);
-    if (tgt === "html") return writeTextOutput(html, outName, "text/html", "html");
-    if (tgt === "pdf") return htmlToPdfFile(html, outName);
+    const htmlSections = sheetNames.map((name) => {
+      const rows = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1 });
+      const title = sheetNames.length > 1 ? `${stem} — ${name}` : stem;
+      return rowsToStyledHtml(rows, title);
+    });
+    const html =
+      htmlSections.length === 1
+        ? htmlSections[0]
+        : htmlSections
+            .map((h) => {
+              const m = h.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+              return m ? m[1] : h;
+            })
+            .join("\n<hr style='margin:24px 0;border:none;border-top:1px solid #DDD8CC'/>\n");
+    const finalHtml = htmlSections.length === 1 ? html : htmlSections[0].replace(/<body[^>]*>[\s\S]*?<\/body>/i, `<body>${html}</body>`);
+    if (tgt === "html") return writeTextOutput(finalHtml, outName, "text/html", "html");
+    if (tgt === "pdf") return htmlToPdfFile(finalHtml, outName);
   }
 
   // Text-based JSON / XML / CSV input

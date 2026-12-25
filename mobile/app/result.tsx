@@ -20,7 +20,6 @@ import { AppButton, Card } from "@/components/UI";
 import { getLocalFormatInfo } from "@/core/capabilities";
 import { useConversion } from "@/context/ConversionContext";
 import { useTheme } from "@/context/ThemeContext";
-import { resolveAbsoluteUrl } from "@/services/api";
 import { COMPLETION_VIBRATION_PREFERENCE, isPreferenceEnabled } from "@/services/preferences";
 import { FONT, SPACE } from "@/theme/design";
 import { formatBytes } from "@/utils/format";
@@ -51,14 +50,18 @@ export default function ResultScreen() {
     );
   }
 
-  const isLocalUri = Boolean(activeJob.download_url?.startsWith("file://") || activeJob.download_url?.startsWith("blob:"));
+  const isLocalUri = Boolean(
+    activeJob.download_url?.startsWith("file://") ||
+      activeJob.download_url?.startsWith("content://") ||
+      activeJob.download_url?.startsWith("blob:")
+  );
 
   const handleSaveOrOpen = async () => {
     if (!activeJob.download_url) return;
     setBusyAction("download");
     try {
       if (Platform.OS === "web") {
-        await Linking.openURL(isLocalUri ? activeJob.download_url : await resolveAbsoluteUrl(activeJob.download_url));
+        await Linking.openURL(activeJob.download_url);
       } else if (Platform.OS === "android" && isLocalUri) {
         const filename = activeJob.output_filename || `convertx_output.${activeJob.target_format}`;
         const mimeType = getLocalFormatInfo(activeJob.target_format).mime;
@@ -75,11 +78,7 @@ export default function ResultScreen() {
           Alert.alert("Saved on Device", `Output stored at:\n${activeJob.download_url}`);
         }
       } else {
-        const absUrl = await resolveAbsoluteUrl(activeJob.download_url);
-        const fileName = activeJob.output_filename || `convertx_output.${activeJob.target_format}`;
-        const localDest = `${FileSystem.documentDirectory}${fileName}`;
-        const downloaded = await FileSystem.downloadAsync(absUrl, localDest);
-        Alert.alert("Saved", `File downloaded to:\n${downloaded.uri}`);
+        Alert.alert("Unavailable", "This output file is no longer available on device storage.");
       }
     } catch (err) {
       Alert.alert("Save Failed", err instanceof Error ? err.message : "Unable to open file.");
@@ -93,19 +92,16 @@ export default function ResultScreen() {
     setBusyAction("share");
     try {
       if (Platform.OS === "web") {
-        await Linking.openURL(isLocalUri ? activeJob.download_url : await resolveAbsoluteUrl(activeJob.download_url));
+        await Linking.openURL(activeJob.download_url);
         return;
       }
-      let shareUri = activeJob.download_url;
       if (!isLocalUri) {
-        const absUrl = await resolveAbsoluteUrl(activeJob.download_url);
-        const fileName = activeJob.output_filename || `convertx_output.${activeJob.target_format}`;
-        const downloaded = await FileSystem.downloadAsync(absUrl, `${FileSystem.cacheDirectory}${fileName}`);
-        shareUri = downloaded.uri;
+        Alert.alert("Unavailable", "This output file is no longer available on device storage.");
+        return;
       }
       const canShare = await Sharing.isAvailableAsync();
       if (canShare) {
-        await Sharing.shareAsync(shareUri);
+        await Sharing.shareAsync(activeJob.download_url);
       } else {
         Alert.alert("Share Unavailable", "Native sharing is not supported on this device.");
       }

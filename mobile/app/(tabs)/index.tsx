@@ -17,7 +17,6 @@ import { ConvertXLogo } from "@/components/Brand";
 import { AppButton, AppInput, Card, Chip, GridTile } from "@/components/UI";
 import { useConversion } from "@/context/ConversionContext";
 import { useTheme } from "@/context/ThemeContext";
-import { resolveAbsoluteUrl } from "@/services/api";
 import { FONT, RADIUS, SPACE } from "@/theme/design";
 import { formatBytes, formatRelativeDate } from "@/utils/format";
 
@@ -105,15 +104,14 @@ export default function HomeScreen() {
 
   const handleShareLatest = async () => {
     if (!latestJob?.download_url) return;
-    if (latestJob.download_url.startsWith("file://") && Platform.OS !== "web") {
+    if ((latestJob.download_url.startsWith("file://") || latestJob.download_url.startsWith("content://")) && Platform.OS !== "web") {
       const ok = await Sharing.isAvailableAsync();
       if (ok) {
         await Sharing.shareAsync(latestJob.download_url);
         return;
       }
     }
-    const abs = await resolveAbsoluteUrl(latestJob.download_url);
-    await Linking.openURL(abs);
+    await Linking.openURL(latestJob.download_url);
   };
 
   return (

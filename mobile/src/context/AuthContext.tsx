@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 
-import { getDeviceId } from "@/services/api";
+import { getLocalDeviceId } from "@/services/localJobManager";
 import { UserProfile } from "@/types/api";
 
 interface AuthContextValue {
@@ -19,7 +19,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const initLocalIdentity = async () => {
     try {
-      const id = await getDeviceId();
+      const id = await getLocalDeviceId();
       setUser({ id, email: null, is_guest: true, provider: "on-device", role: "local" });
     } catch {
       setUser({ id: "local_device", email: null, is_guest: true, provider: "on-device", role: "local" });

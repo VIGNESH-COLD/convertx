@@ -344,6 +344,7 @@ class ConvertXMediaModule : Module() {
     promise: Promise,
     request: TransformationRequest,
     encoderFactory: DefaultEncoderFactory? = null,
+    onCleanup: (() -> Unit)? = null,
     start: (Transformer) -> Unit
   ) {
     mainHandler.post {
@@ -361,6 +362,7 @@ class ConvertXMediaModule : Module() {
           }
           .build()
       } catch (e: Exception) {
+        onCleanup?.invoke()
         promise.reject("ERR_START", e.message ?: "Could not initialize media transformer", e)
         return@post
       }
@@ -370,6 +372,7 @@ class ConvertXMediaModule : Module() {
         override fun onCompleted(composition: Composition, exportResult: ExportResult) {
           stopProgressPolling()
           activeTransformer = null
+          onCleanup?.invoke()
           sendEvent("onMediaProgress", bundleOf("progress" to 100.0, "message" to "Complete", "etaSeconds" to 0.0))
           promise.resolve(
             bundleOf(
@@ -387,6 +390,7 @@ class ConvertXMediaModule : Module() {
         ) {
           stopProgressPolling()
           activeTransformer = null
+          onCleanup?.invoke()
           if (outputFile.exists()) outputFile.delete()
           promise.reject(
             "ERR_TRANSFORM",
@@ -402,6 +406,7 @@ class ConvertXMediaModule : Module() {
       } catch (e: Exception) {
         stopProgressPolling()
         activeTransformer = null
+        onCleanup?.invoke()
         promise.reject("ERR_START", e.message ?: "Could not start media transformer", e)
       }
     }
@@ -578,7 +583,8 @@ class ConvertXMediaModule : Module() {
         request = TransformationRequest.Builder()
           .setVideoMimeType(MimeTypes.VIDEO_H264)
           .setAudioMimeType(MimeTypes.AUDIO_AAC)
-          .build()
+          .build(),
+        onCleanup = { coverFile.delete() }
       ) { transformer ->
         transformer.start(composition, outFile.absolutePath)
       }

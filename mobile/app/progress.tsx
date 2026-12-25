@@ -7,8 +7,11 @@ import { FormatBadge, ProgressRing } from "@/components/Brand";
 import { AppButton, Card } from "@/components/UI";
 import { useConversion } from "@/context/ConversionContext";
 import { useTheme } from "@/context/ThemeContext";
-import { cancelJob, getJobStatus } from "@/services/api";
-import { subscribeJobProgress } from "@/services/ws";
+import {
+  cancelLocalJob,
+  getLocalJobStatus,
+  subscribeLocalJobProgress,
+} from "@/services/localJobManager";
 import { FONT, SPACE } from "@/theme/design";
 import { formatEta } from "@/utils/format";
 
@@ -30,7 +33,7 @@ export default function ProgressScreen() {
     }
     if (activeJob.status === "failed" || activeJob.status === "cancelled") return;
 
-    const unsubscribe = subscribeJobProgress(activeJob.id, async (update) => {
+    const unsubscribe = subscribeLocalJobProgress(activeJob.id, async (update) => {
       setProgress(update.progress ?? 0);
       setStatus(update.status);
       if (update.message) setMessage(update.message);
@@ -38,8 +41,19 @@ export default function ProgressScreen() {
 
       if (update.status === "completed") {
         try {
-          const fresh = await getJobStatus(activeJob.id);
-          setActiveJob(fresh);
+          const fresh = await getLocalJobStatus(activeJob.id);
+          if (fresh) {
+            setActiveJob(fresh);
+          } else {
+            setActiveJob({
+              ...activeJob,
+              status: "completed",
+              progress: 100,
+              output_file_id: update.output_file_id,
+              output_filename: update.output_filename,
+              output_size_bytes: update.output_size_bytes,
+            });
+          }
         } catch {
           setActiveJob({
             ...activeJob,
@@ -67,7 +81,7 @@ export default function ProgressScreen() {
   const handleCancel = async () => {
     if (!activeJob) return;
     try {
-      await cancelJob(activeJob.id);
+      await cancelLocalJob(activeJob.id);
     } catch {
       // ignore
     }

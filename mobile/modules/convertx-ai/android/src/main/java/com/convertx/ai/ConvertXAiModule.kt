@@ -14,26 +14,22 @@ import androidx.core.os.bundleOf
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
-import java.io.BufferedInputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.nio.FloatBuffer
+import java.security.MessageDigest
 import kotlin.math.min
 
 /**
- * Optional on-device AI background removal using ONNX Runtime + downloadable U2-Netp (4.57 MB).
- * Model weights are NEVER bundled in the base APK; users download/delete them on demand.
+ * 100% offline on-device AI background removal using ONNX Runtime + bundled U2-Netp (u2netp.onnx).
+ * ZERO network calls: verifies SHA-256 checksum and loads from Android assets (models/u2netp.onnx).
  */
 class ConvertXAiModule : Module() {
   private val modelFilename = "u2netp.onnx"
+  private val expectedModelSha256 = "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8"
   private val minValidModelBytes = 4_000_000L
   private val inputSize = 320
-  private val modelUrls = listOf(
-    "https://huggingface.co/edgetools/u2netp/resolve/main/u2netp.onnx",
-    "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx"
-  )
 
   private val context: Context
     get() = appContext.reactContext ?: throw CodedException("ERR_CONTEXT", "React context is unavailable", null)
@@ -63,12 +59,33 @@ class ConvertXAiModule : Module() {
     return file
   }
 
+  private fun sha256Hex(file: File): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    FileInputStream(file).use { fis ->
+      val buf = ByteArray(16384)
+      while (true) {
+        val read = fis.read(buf)
+        if (read <= 0) break
+        digest.update(buf, 0, read)
+      }
+    }
+    return digest.digest().joinToString("") { "%02x".format(it) }
+  }
+
   private fun decodeBitmap(uri: Uri): Bitmap {
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
       val source = ImageDecoder.createSource(context.contentResolver, uri)
-      ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
+      ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
         decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         decoder.isMutableRequired = true
+        val maxSide = maxOf(info.size.width, info.size.height)
+        if (maxSide > 4096) {
+          val scale = 4096f / maxSide.toFloat()
+          decoder.setTargetSize(
+            (info.size.width * scale).toInt().coerceAtLeast(1),
+            (info.size.height * scale).toInt().coerceAtLeast(1)
+          )
+        }
       }
     } else {
       context.contentResolver.openInputStream(uri)?.use { stream ->
@@ -77,9 +94,52 @@ class ConvertXAiModule : Module() {
     }
   }
 
+  private fun isModelValid(file: File): Boolean {
+    if (!file.exists() || file.length() < minValidModelBytes) return false
+    return try {
+      sha256Hex(file).equals(expectedModelSha256, ignoreCase = true)
+    } catch (_: Exception) {
+      false
+    }
+  }
+
+  private fun ensureBundledModel(): Boolean {
+    if (isModelValid(modelFile)) return true
+    if (modelFile.exists()) modelFile.delete()
+    val tmp = File(modelsDir, "$modelFilename.tmp")
+    return try {
+      context.assets.open("models/$modelFilename").use { input ->
+        FileOutputStream(tmp).use { output -> input.copyTo(output) }
+      }
+      if (!isModelValid(tmp)) {
+        tmp.delete()
+        throw CodedException(
+          "ERR_MODEL_CHECKSUM",
+          "Bundled AI model (u2netp.onnx) failed SHA-256 integrity verification.",
+          null
+        )
+      }
+      if (!tmp.renameTo(modelFile)) {
+        tmp.copyTo(modelFile, overwrite = true)
+        tmp.delete()
+      }
+      true
+    } catch (e: CodedException) {
+      tmp.delete()
+      throw e
+    } catch (_: Exception) {
+      tmp.delete()
+      false
+    }
+  }
+
   private fun getSession(): Pair<OrtEnvironment, OrtSession> {
-    if (!modelFile.exists() || modelFile.length() < minValidModelBytes) {
-      throw CodedException("ERR_NO_MODEL", "AI model not downloaded yet. Tap Download Model (~4.6 MB) first.", null)
+    if (!ensureBundledModel()) {
+      throw CodedException(
+        "ERR_NO_MODEL",
+        "Offline AI model (u2netp.onnx) is missing or corrupted in this build.",
+        null
+      )
     }
     val env = ortEnv ?: OrtEnvironment.getEnvironment().also { ortEnv = it }
     val session = ortSession ?: run {
@@ -90,106 +150,34 @@ class ConvertXAiModule : Module() {
     return env to session
   }
 
-  private fun downloadFromUrl(rawUrl: String, dest: File) {
-    var currentUrl = rawUrl
-    var redirects = 0
-    while (redirects < 6) {
-      val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
-        instanceFollowRedirects = true
-        connectTimeout = 15_000
-        readTimeout = 30_000
-        setRequestProperty("User-Agent", "ConvertX-Android/1.0")
-      }
-      val code = conn.responseCode
-      if (code in 301..308) {
-        val next = conn.getHeaderField("Location") ?: throw IllegalStateException("Redirect missing Location")
-        conn.disconnect()
-        currentUrl = next
-        redirects++
-        continue
-      }
-      if (code !in 200..299) {
-        conn.disconnect()
-        throw IllegalStateException("Download returned HTTP $code")
-      }
-      val total = conn.contentLengthLong.coerceAtLeast(1L)
-      var downloaded = 0L
-      var lastPct = -1
-      val tmp = File(dest.parentFile, "${dest.name}.part")
-      try {
-        BufferedInputStream(conn.inputStream, 32768).use { input ->
-          FileOutputStream(tmp).use { output ->
-            val buf = ByteArray(16384)
-            while (true) {
-              val read = input.read(buf)
-              if (read <= 0) break
-              output.write(buf, 0, read)
-              downloaded += read
-              val pct = ((downloaded * 100.0) / total).toInt().coerceIn(0, 99)
-              if (pct >= lastPct + 3) {
-                lastPct = pct
-                sendEvent(
-                  "onAiProgress",
-                  bundleOf(
-                    "progress" to pct.toDouble(),
-                    "message" to "Downloading U2-Netp model ($pct%)..."
-                  )
-                )
-              }
-            }
-          }
-        }
-        if (tmp.length() < minValidModelBytes) {
-          throw IllegalStateException("Downloaded model file is incomplete (${tmp.length()} bytes)")
-        }
-        if (dest.exists()) dest.delete()
-        if (!tmp.renameTo(dest)) {
-          tmp.copyTo(dest, overwrite = true)
-          tmp.delete()
-        }
-      } finally {
-        conn.disconnect()
-        if (tmp.exists() && tmp.absolutePath != dest.absolutePath) tmp.delete()
-      }
-      return
-    }
-    throw IllegalStateException("Too many redirects while downloading AI model")
-  }
-
   override fun definition() = ModuleDefinition {
     Name("ConvertXAi")
 
     Events("onAiProgress")
 
     AsyncFunction("getModelStatus") {
-      val downloaded = modelFile.exists() && modelFile.length() >= minValidModelBytes
+      val available = ensureBundledModel()
       return@AsyncFunction bundleOf(
-        "downloaded" to downloaded,
-        "sizeBytes" to (if (downloaded) modelFile.length().toDouble() else 0.0),
-        "modelName" to "U2-Netp (Apache-2.0)",
-        "downloadSizeLabel" to "4.6 MB"
+        "downloaded" to available,
+        "sizeBytes" to (if (available) modelFile.length().toDouble() else 0.0),
+        "modelName" to "U2-Netp (Apache-2.0, Offline)",
+        "downloadSizeLabel" to "Bundled / Local"
       )
     }
 
     AsyncFunction("downloadModel") {
-      var lastError: Exception? = null
-      for (url in modelUrls) {
-        try {
-          sendEvent("onAiProgress", bundleOf("progress" to 2.0, "message" to "Connecting to model mirror..."))
-          downloadFromUrl(url, modelFile)
-          sendEvent("onAiProgress", bundleOf("progress" to 100.0, "message" to "AI model ready offline!"))
-          return@AsyncFunction bundleOf(
-            "downloaded" to true,
-            "sizeBytes" to modelFile.length().toDouble()
-          )
-        } catch (e: Exception) {
-          lastError = e
-        }
+      val available = ensureBundledModel()
+      if (!available) {
+        throw CodedException(
+          "ERR_OFFLINE_ONLY",
+          "ConvertX runs 100% offline with zero network access. Bundle models/u2netp.onnx in Android assets to enable AI background removal.",
+          null
+        )
       }
-      throw CodedException(
-        "ERR_DOWNLOAD",
-        "Could not download AI model: ${lastError?.message ?: "network error"}",
-        lastError
+      sendEvent("onAiProgress", bundleOf("progress" to 100.0, "message" to "Local AI model ready offline!"))
+      return@AsyncFunction bundleOf(
+        "downloaded" to true,
+        "sizeBytes" to modelFile.length().toDouble()
       )
     }
 

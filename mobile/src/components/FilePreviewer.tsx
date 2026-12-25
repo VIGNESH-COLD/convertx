@@ -6,7 +6,6 @@ import { SvgXml } from "react-native-svg";
 
 import { Card } from "@/components/UI";
 import { useTheme } from "@/context/ThemeContext";
-import { resolveAbsoluteUrl } from "@/services/api";
 import { FONT, RADIUS } from "@/theme/design";
 import { isPreviewableImage, isPreviewableText } from "@/utils/format";
 
@@ -33,20 +32,17 @@ export function FilePreviewer({
     const candidate = localUri || previewPath || "";
     if (!candidate) return;
 
-    const isLocalFile = candidate.startsWith("file://") || candidate.startsWith("content://") || candidate.startsWith("blob:");
-
     (async () => {
-      const targetUrl = isLocalFile ? candidate : await resolveAbsoluteUrl(candidate);
       if (!active) return;
-      setUrl(targetUrl);
+      setUrl(candidate);
 
       if (fmt === "svg") {
         setLoading(true);
         try {
           const content =
-            Platform.OS !== "web" && targetUrl.startsWith("file://")
-              ? await FileSystem.readAsStringAsync(targetUrl, { encoding: FileSystem.EncodingType.UTF8 })
-              : await (await fetch(targetUrl)).text();
+            Platform.OS !== "web" && (candidate.startsWith("file://") || candidate.startsWith("content://"))
+              ? await FileSystem.readAsStringAsync(candidate, { encoding: FileSystem.EncodingType.UTF8 })
+              : await (await fetch(candidate)).text();
           if (active) setSvgXml(content);
         } catch {
           // ignore
@@ -60,9 +56,9 @@ export function FilePreviewer({
         setLoading(true);
         try {
           const content =
-            Platform.OS !== "web" && targetUrl.startsWith("file://")
-              ? await FileSystem.readAsStringAsync(targetUrl, { encoding: FileSystem.EncodingType.UTF8 })
-              : await (await fetch(targetUrl)).text();
+            Platform.OS !== "web" && (candidate.startsWith("file://") || candidate.startsWith("content://"))
+              ? await FileSystem.readAsStringAsync(candidate, { encoding: FileSystem.EncodingType.UTF8 })
+              : await (await fetch(candidate)).text();
           if (active) setTextSnippet(content.slice(0, 1400));
         } catch {
           // ignore

@@ -124,11 +124,28 @@ class ConvertXPdfModule : Module() {
       val outFile = ensureParent(outputPath)
       val tmpIn = copyUriToTempFile(inputUri, "txt_src")
       try {
+        var text = ""
         PDDocument.load(tmpIn).use { doc ->
           val stripper = PDFTextStripper()
-          val text = stripper.getText(doc) ?: ""
-          outFile.writeText(text, Charsets.UTF_8)
+          text = (stripper.getText(doc) ?: "").trim()
         }
+        // Automatically fall back to offline Tesseract 5 OCR for scanned/image-only PDFs
+        if (text.replace(Regex("\\s+"), "").length < 8) {
+          sendEvent("onPdfProgress", bundleOf("progress" to 15.0, "message" to "No selectable text found — running offline OCR..."))
+          ParcelFileDescriptor.open(tmpIn, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+            val ocrText = OcrEngine.recognizePdf(
+              context = context,
+              pfd = pfd,
+              language = "eng",
+              dpi = 200,
+              onProgress = { pct, msg -> sendEvent("onPdfProgress", bundleOf("progress" to pct, "message" to msg)) }
+            )
+            if (ocrText.isNotBlank()) {
+              text = ocrText
+            }
+          }
+        }
+        outFile.writeText(text, Charsets.UTF_8)
         return@AsyncFunction bundleOf(
           "uri" to Uri.fromFile(outFile).toString(),
           "sizeBytes" to outFile.length().toDouble()
@@ -136,6 +153,60 @@ class ConvertXPdfModule : Module() {
       } finally {
         tmpIn.delete()
       }
+    }
+
+    AsyncFunction("ocrPdf") { inputUri: String, outputPath: String, language: String ->
+      val outFile = ensureParent(outputPath)
+      val tmpIn = copyUriToTempFile(inputUri, "ocr_src")
+      try {
+        ParcelFileDescriptor.open(tmpIn, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+          val text = OcrEngine.recognizePdf(
+            context = context,
+            pfd = pfd,
+            language = language.ifBlank { "eng" },
+            dpi = 200,
+            onProgress = { pct, msg -> sendEvent("onPdfProgress", bundleOf("progress" to pct, "message" to msg)) }
+          )
+          outFile.writeText(text, Charsets.UTF_8)
+        }
+        return@AsyncFunction bundleOf(
+          "uri" to Uri.fromFile(outFile).toString(),
+          "sizeBytes" to outFile.length().toDouble()
+        )
+      } catch (e: InterruptedException) {
+        if (outFile.exists()) outFile.delete()
+        throw CodedException("ERR_CANCELLED", "OCR cancelled.", e)
+      } finally {
+        tmpIn.delete()
+      }
+    }
+
+    AsyncFunction("ocrImage") { inputUri: String, outputPath: String, language: String ->
+      val outFile = ensureParent(outputPath)
+      val bmp = context.contentResolver.openInputStream(parseUri(inputUri))?.use { stream ->
+        android.graphics.BitmapFactory.decodeStream(stream)
+      } ?: throw CodedException("ERR_DECODE", "Could not decode image for OCR.", null)
+      try {
+        sendEvent("onPdfProgress", bundleOf("progress" to 25.0, "message" to "Running offline OCR..."))
+        val text = OcrEngine.recognizeBitmap(context, bmp, language.ifBlank { "eng" })
+        outFile.writeText(text, Charsets.UTF_8)
+        sendEvent("onPdfProgress", bundleOf("progress" to 100.0, "message" to "OCR complete."))
+        return@AsyncFunction bundleOf(
+          "uri" to Uri.fromFile(outFile).toString(),
+          "sizeBytes" to outFile.length().toDouble()
+        )
+      } finally {
+        bmp.recycle()
+      }
+    }
+
+    AsyncFunction("getAvailableOcrLanguages") {
+      return@AsyncFunction OcrEngine.listAvailableLanguages(context)
+    }
+
+    AsyncFunction("cancelOcr") {
+      OcrEngine.cancel()
+      return@AsyncFunction true
     }
 
     AsyncFunction("pdfToImage") { inputUri: String, outputPath: String, format: String, pageIndex: Int, dpi: Int ->

@@ -229,13 +229,14 @@ object FfmpegEngine {
     val (inputPath, tempCopy) = resolveReadablePath(context, inputUri)
     try {
       val fmt = targetFormat.lowercase()
-      if (hasAudioStream(inputPath) == false) {
-        throw RuntimeException("This file does not contain an audio track to extract.")
-      }
+      val audioPresent = hasAudioStream(inputPath)
       val durationMs = probeDurationMs(inputPath)
       val crf = crfForPreset(preset)
       val ab = audioBitrate.ifBlank { if (preset == "high_quality") "192k" else if (preset == "small_size") "96k" else "128k" }
-      val args = mutableListOf("-y", "-i", inputPath)
+      val args = mutableListOf("-y", "-i", inputPath, "-map_metadata", "0", "-map", "0:v:0")
+      if (audioPresent != false) {
+        args.addAll(listOf("-map", "0:a:0?"))
+      }
 
       val scaleVf = buildVideoScaleFilter(targetHeight, aspectRatio)
       if (scaleVf != null) {
@@ -256,8 +257,14 @@ object FfmpegEngine {
           args.addAll(listOf("-pix_fmt", "yuv420p"))
           if (fmt != "mkv") {
             args.addAll(listOf("-movflags", "+faststart"))
+          } else {
+            args.addAll(listOf("-map", "0:s?", "-c:s", "copy"))
           }
-          args.addAll(listOf("-c:a", "aac", "-b:a", ab))
+          if (audioPresent != false) {
+            args.addAll(listOf("-c:a", "aac", "-b:a", ab))
+          } else {
+            args.add("-an")
+          }
         }
         "avi" -> {
           val qScale = when (preset) {
@@ -265,7 +272,12 @@ object FfmpegEngine {
             "small_size" -> "9"
             else -> "5"
           }
-          args.addAll(listOf("-c:v", "mpeg4", "-q:v", qScale, "-c:a", "libmp3lame", "-b:a", ab))
+          args.addAll(listOf("-c:v", "mpeg4", "-q:v", qScale))
+          if (audioPresent != false) {
+            args.addAll(listOf("-c:a", "libmp3lame", "-b:a", ab))
+          } else {
+            args.add("-an")
+          }
         }
         "webm" -> {
           // libvpx uses Constrained Quality (CQ) mode: -b:v acts as the upper bitrate ceiling.
@@ -290,11 +302,14 @@ object FfmpegEngine {
               "-crf", vp8Crf,
               "-b:v", vp8Bitrate,
               "-deadline", "good",
-              "-cpu-used", "4",
-              "-c:a", "libopus",
-              "-b:a", ab
+              "-cpu-used", "4"
             )
           )
+          if (audioPresent != false) {
+            args.addAll(listOf("-c:a", "libopus", "-b:a", ab))
+          } else {
+            args.add("-an")
+          }
         }
         else -> throw IllegalArgumentException("Unsupported video output format: $fmt")
       }
@@ -409,7 +424,7 @@ object FfmpegEngine {
         else -> "192k"
       }
       val ab = bitrate.ifBlank { defaultAb }
-      val args = mutableListOf("-y", "-i", inputPath, "-vn")
+      val args = mutableListOf("-y", "-i", inputPath, "-map_metadata", "0", "-vn")
 
       if (sampleRate > 0) {
         args.addAll(listOf("-ar", sampleRate.coerceIn(8000, 96000).toString()))

@@ -236,7 +236,7 @@ class ConvertXArchiveModule : Module() {
           } catch (e: RarException) {
             throw CodedException(
               "ERR_RAR",
-              "Could not unpack RAR offline (RAR4 unencrypted only; RAR5/encrypted archives require Cloud mode). ${e.message ?: ""}".trim(),
+              "Could not unpack RAR offline (only unencrypted RAR4 archives are supported locally). ${e.message ?: ""}".trim(),
               e
             )
           }

@@ -143,6 +143,32 @@ export async function convertDocxLocally(
   throw new Error(`Unsupported local DOCX target format: ${tgt.toUpperCase()}`);
 }
 
+function parseInlineRuns(line: string, isMarkdown: boolean): TextRun[] {
+  if (!isMarkdown) return [new TextRun({ text: line, size: 22 })];
+  const runs: TextRun[] = [];
+  const regex = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(line)) !== null) {
+    if (match.index > lastIndex) {
+      runs.push(new TextRun({ text: line.slice(lastIndex, match.index), size: 22 }));
+    }
+    const token = match[0];
+    if (token.startsWith("**") && token.endsWith("**")) {
+      runs.push(new TextRun({ text: token.slice(2, -2), bold: true, size: 22 }));
+    } else if (token.startsWith("*") && token.endsWith("*")) {
+      runs.push(new TextRun({ text: token.slice(1, -1), italics: true, size: 22 }));
+    } else if (token.startsWith("`") && token.endsWith("`")) {
+      runs.push(new TextRun({ text: token.slice(1, -1), font: "Courier New", size: 20 }));
+    }
+    lastIndex = regex.lastIndex;
+  }
+  if (lastIndex < line.length) {
+    runs.push(new TextRun({ text: line.slice(lastIndex), size: 22 }));
+  }
+  return runs.length ? runs : [new TextRun({ text: line, size: 22 })];
+}
+
 export async function textToDocxLocally(
   rawText: string,
   originalFilename: string,
@@ -154,28 +180,39 @@ export async function textToDocxLocally(
   const outName = `${stem}.docx`;
   onProgress?.(30, `Building Word document from ${sourceFormat.toUpperCase()}...`);
 
+  const isMd = sourceFormat.toLowerCase() === "md";
   const text = sourceFormat.toLowerCase() === "html" ? stripHtmlTags(rawText) : rawText;
   const lines = text.split(/\r?\n/);
 
   const children: Paragraph[] = lines.map((line) => {
     const trimmed = line.trim();
     if (!trimmed) return new Paragraph({ text: "" });
-    if (sourceFormat.toLowerCase() === "md") {
+    if (trimmed === "--- Page Break ---") {
+      return new Paragraph({ pageBreakBefore: true, text: "" });
+    }
+    if (isMd) {
       if (trimmed.startsWith("### ")) {
-        return new Paragraph({ text: trimmed.slice(4), heading: HeadingLevel.HEADING_3 });
+        return new Paragraph({ children: parseInlineRuns(trimmed.slice(4), true), heading: HeadingLevel.HEADING_3 });
       }
       if (trimmed.startsWith("## ")) {
-        return new Paragraph({ text: trimmed.slice(3), heading: HeadingLevel.HEADING_2 });
+        return new Paragraph({ children: parseInlineRuns(trimmed.slice(3), true), heading: HeadingLevel.HEADING_2 });
       }
       if (trimmed.startsWith("# ")) {
-        return new Paragraph({ text: trimmed.slice(2), heading: HeadingLevel.HEADING_1 });
+        return new Paragraph({ children: parseInlineRuns(trimmed.slice(2), true), heading: HeadingLevel.HEADING_1 });
       }
-      if (/^[-*]\s+/.test(trimmed)) {
-        return new Paragraph({ text: trimmed.replace(/^[-*]\s+/, ""), bullet: { level: 0 } });
+      if (/^[-*+]\s+/.test(trimmed)) {
+        return new Paragraph({ children: parseInlineRuns(trimmed.replace(/^[-*+]\s+/, ""), true), bullet: { level: 0 } });
+      }
+      if (trimmed.startsWith("> ")) {
+        return new Paragraph({
+          children: parseInlineRuns(trimmed.slice(2), true),
+          indent: { left: 480 },
+          spacing: { after: 100 },
+        });
       }
     }
     return new Paragraph({
-      children: [new TextRun({ text: line, size: 22 })],
+      children: parseInlineRuns(line, isMd),
       spacing: { after: 100 },
     });
   });

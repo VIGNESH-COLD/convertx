@@ -7,7 +7,7 @@ import { runInNewContext } from "node:vm";
 
 import * as base64 from "base64-js";
 import { Document, HeadingLevel, Packer, Paragraph, TextRun } from "docx";
-import { XMLBuilder, XMLParser } from "fast-xml-parser";
+import { XMLBuilder, XMLParser, XMLValidator } from "fast-xml-parser";
 import JSZip from "jszip";
 import mammoth from "mammoth";
 import { marked } from "marked";
@@ -276,38 +276,106 @@ test("Design tokens match uploaded ConvertX_redesign-project Light & Dark spec",
   }
 });
 
-test("Offline matrix achieves full parity with backend conversion matrix", () => {
-  const capTs = fs.readFileSync(path.join(MOBILE_ROOT, "src/core/capabilities.ts"), "utf8");
-  const backendPy = fs.readFileSync(path.join(MOBILE_ROOT, "../backend/app/core/capabilities.py"), "utf8");
-
-  const parseMap = (src, startMarker, endMarker, re) => {
-    const start = src.indexOf(startMarker);
-    const body = src.slice(src.indexOf("{", start), src.indexOf(endMarker, start));
-    const map = new Map();
-    for (const line of body.split("\n")) {
-      const m = line.match(re);
-      if (m) {
-        const vals = m[2].split(",").map((s) => s.replace(/["'\s]/g, "")).filter(Boolean);
-        map.set(m[1], new Set(vals));
-      }
-    }
-    return map;
-  };
-
-  const localMap = parseMap(capTs, "export const LOCAL_CONVERSION_MATRIX", "};", /^\s*"?([a-z0-9.]+)"?:\s*\[([^\]]+)\]/);
-  const backendMap = parseMap(backendPy, "CONVERSION_MATRIX", "\n}", /^\s*"([a-z0-9.]+)":\s*\[([^\]]+)\]/);
-
-  // Only pptx->ppt (proprietary PowerPoint 97-2003 binary writer) requires desktop LibreOffice.
-  const cloudOnlyAllowed = new Set(["pptx->ppt"]);
-  const missing = [];
-  for (const [src, tgts] of backendMap.entries()) {
-    const localTgts = localMap.get(src) || new Set();
-    for (const tgt of tgts) {
-      const pair = `${src}->${tgt}`;
-      if (!localTgts.has(tgt) && !cloudOnlyAllowed.has(pair)) missing.push(pair);
-    }
+test("All 247 advertised conversion pairs exist offline with zero backend or network dependencies", () => {
+  const { matrix } = parseCapabilities();
+  let totalPairs = 0;
+  for (const targets of Object.values(matrix)) {
+    totalPairs += targets.length;
   }
-  assert.deepEqual(missing, [], `Offline matrix is missing backend pairs: ${missing.join(", ")}`);
+  assert.equal(totalPairs, 247, `Expected exactly 247 conversion pairs, found ${totalPairs}`);
+
+  // Verify FastAPI backend and remote API clients are completely removed
+  assert.equal(fs.existsSync(path.join(MOBILE_ROOT, "../backend")), false, "backend/ directory must be removed");
+  assert.equal(fs.existsSync(path.join(MOBILE_ROOT, "../docker-compose.yml")), false, "docker-compose.yml must be removed");
+  assert.equal(fs.existsSync(path.join(MOBILE_ROOT, "../render.yaml")), false, "render.yaml must be removed");
+  assert.equal(fs.existsSync(path.join(MOBILE_ROOT, "src/services/api.ts")), false, "services/api.ts must be removed");
+  assert.equal(fs.existsSync(path.join(MOBILE_ROOT, "src/services/ws.ts")), false, "services/ws.ts must be removed");
+
+  // Verify outputValidator exists and covers binary format magic bytes
+  const validatorSrc = readSource("src/services/localConverters/outputValidator.ts");
+  for (const fmt of ['"png"', '"jpg"', '"gif"', '"bmp"', '"ico"', '"tiff"', '"webp"', '"pdf"', '"mp4"', '"mkv"', '"avi"', '"webm"', '"mp3"', '"wav"', '"flac"', '"ogg"', '"aac"', '"zip"', '"7z"', '"tar.gz"', '"docx"', '"pptx"', '"xlsx"', '"odt"', '"epub"', '"rtf"']) {
+    assert.ok(validatorSrc.includes(`case ${fmt}:`), `outputValidator.ts missing signature check for ${fmt}`);
+  }
+});
+
+test("outputValidator verifies magic-byte signatures accurately", () => {
+  const { outputText } = ts.transpileModule(readSource("src/services/localConverters/outputValidator.ts"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  });
+  const exports = {};
+  runInNewContext(outputText, {
+    exports,
+    require: (name) => {
+      if (name === "base64-js") return base64;
+      if (name === "fast-xml-parser") return { XMLValidator };
+      if (name === "jszip") return Object.assign(JSZip, { default: JSZip });
+      if (name === "expo-file-system") return { EncodingType: { Base64: "base64" }, getInfoAsync: async () => ({ exists: false }) };
+      if (name === "react-native") return { Platform: { OS: "android" } };
+      throw new Error(`Unexpected module ${name}`);
+    },
+  });
+
+  // Valid signatures
+  assert.equal(exports.verifyFormatSignature(Buffer.from("89504e470d0a1a0a0000", "hex"), "png").valid, true);
+  assert.equal(exports.verifyFormatSignature(Buffer.from("ffd8ffe00010", "hex"), "jpg").valid, true);
+  assert.equal(exports.verifyFormatSignature(Buffer.from("255044462d312e34", "hex"), "pdf").valid, true);
+  assert.equal(exports.verifyFormatSignature(Buffer.from("504b03041400", "hex"), "docx").valid, true);
+  assert.equal(exports.verifyFormatSignature(Buffer.from("377abcaf271c", "hex"), "7z").valid, true);
+  assert.equal(exports.verifyFormatSignature(Buffer.from("1f8b0800", "hex"), "tar.gz").valid, true);
+  assert.equal(exports.verifyFormatSignature(Buffer.from("664c61430000", "hex"), "flac").valid, true);
+  assert.equal(exports.verifyFormatSignature(Buffer.from("4f6767530002", "hex"), "ogg").valid, true);
+  assert.equal(exports.verifyFormatSignature(Buffer.from("1a45dfa30100", "hex"), "webm").valid, true);
+  assert.equal(exports.verifyFormatSignature(Buffer.from("000000186674797069736f6d", "hex"), "mp4").valid, true);
+  assert.equal(exports.verifyFormatSignature(Buffer.from("524946460000000057415645", "hex"), "wav").valid, true);
+  assert.equal(exports.verifyFormatSignature(Buffer.from("524946460000000041564920", "hex"), "avi").valid, true);
+  assert.equal(exports.verifyFormatSignature(Buffer.from("524946460000000057454250", "hex"), "webp").valid, true);
+  assert.equal(exports.verifyFormatSignature(Buffer.from("7b5c72746631", "hex"), "rtf").valid, true);
+
+  // Reject bogus renamed files and empty outputs
+  assert.equal(exports.verifyFormatSignature(Buffer.from([]), "png").valid, false);
+  assert.equal(exports.verifyFormatSignature(Buffer.from("not a png file"), "png").valid, false);
+  assert.equal(exports.verifyFormatSignature(Buffer.from("not a pdf file"), "pdf").valid, false);
+  assert.equal(exports.verifyFormatSignature(Buffer.from("not a zip file"), "docx").valid, false);
+});
+
+test("Native AI module bundles verified u2netp.onnx and contains zero remote HTTP download URLs", () => {
+  const aiKt = readSource("modules/convertx-ai/android/src/main/java/com/convertx/ai/ConvertXAiModule.kt");
+  assert.equal(aiKt.includes("HttpURLConnection"), false, "ConvertXAiModule must not use HttpURLConnection");
+  assert.equal(aiKt.includes("huggingface.co"), false, "ConvertXAiModule must not reference remote model URLs");
+  assert.equal(aiKt.includes("github.com/danielgatis"), false, "ConvertXAiModule must not reference remote model URLs");
+  assert.ok(aiKt.includes("309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8"), "Must verify u2netp.onnx SHA-256");
+
+  const modelPath = path.join(MOBILE_ROOT, "modules/convertx-ai/android/src/main/assets/models/u2netp.onnx");
+  assert.ok(fs.existsSync(modelPath), "u2netp.onnx must be bundled in Android assets");
+  assert.ok(fs.statSync(modelPath).size > 4_000_000, "u2netp.onnx must be valid non-truncated model");
+});
+
+test("Native PDF module integrates offline Tesseract 5 OCR with bundled eng.traineddata", () => {
+  const gradle = readSource("modules/convertx-pdf/android/build.gradle");
+  assert.ok(gradle.includes("cz.adaptech.tesseract4android:tesseract4android"), "Must include tesseract4android");
+
+  const ocrKt = readSource("modules/convertx-pdf/android/src/main/java/com/convertx/pdf/OcrEngine.kt");
+  assert.ok(ocrKt.includes("7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"), "Must verify eng.traineddata SHA-256");
+  assert.ok(ocrKt.includes("TessBaseAPI"), "Must use Tesseract TessBaseAPI");
+  assert.ok(ocrKt.includes("preprocessForOcr"), "Must preprocess bitmaps for OCR");
+
+  const pdfKt = readSource("modules/convertx-pdf/android/src/main/java/com/convertx/pdf/ConvertXPdfModule.kt");
+  assert.ok(pdfKt.includes("OcrEngine.recognizePdf"), "pdfToText/ocrPdf must invoke offline OcrEngine");
+
+  const tessPath = path.join(MOBILE_ROOT, "modules/convertx-pdf/android/src/main/assets/tessdata/eng.traineddata");
+  assert.ok(fs.existsSync(tessPath), "eng.traineddata must be bundled in Android assets");
+  assert.ok(fs.statSync(tessPath).size > 1_000_000, "eng.traineddata must be valid non-truncated model");
+});
+
+test("Native FFmpeg engine converts silent videos without error", () => {
+  const ffKt = readSource("modules/convertx-media/android/src/main/java/com/convertx/media/FfmpegEngine.kt");
+  const convertVideoIdx = ffKt.indexOf("fun convertVideo(");
+  const convertGifIdx = ffKt.indexOf("fun convertGifToMp4(");
+  assert.ok(convertVideoIdx > 0 && convertGifIdx > convertVideoIdx);
+  const body = ffKt.slice(convertVideoIdx, convertGifIdx);
+  assert.equal(body.includes("does not contain an audio track to extract"), false, "convertVideo must not reject silent videos");
+  assert.ok(body.includes('"-map_metadata", "0"'), "convertVideo must preserve metadata");
+  assert.ok(body.includes('"-an"'), "convertVideo must handle silent videos cleanly with -an");
 });
 
 test("fileValidation detects ICO, RTF, OLE2 DOC/PPT, PPTX, and ODT signatures", () => {

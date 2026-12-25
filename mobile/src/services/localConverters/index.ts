@@ -23,8 +23,10 @@ import {
   textToOdtLocally,
   textToRtfLocally,
 } from "@/services/localConverters/officeConverter";
+import { validateOutputFile } from "@/services/localConverters/outputValidator";
 import { generateQrLocally } from "@/services/localConverters/qrGenerator";
 import { saveLocalJob } from "@/services/localDb";
+import { emitLocalJobProgress, isLocalJobCancelled } from "@/services/localJobManager";
 import { checkFreeDiskSpace, ensureLocalDirs, uniqueOutputUri } from "@/services/localStorage";
 import { ConversionJob, UploadedFile } from "@/types/api";
 import {
@@ -95,17 +97,12 @@ async function verifyOutputExists(result: LocalConvertResult): Promise<void> {
   if (!result.uri) {
     throw new Error("Conversion produced no output file.");
   }
-  if (Platform.OS !== "web" && result.uri.startsWith("file://")) {
-    const info = await FileSystem.getInfoAsync(result.uri);
-    if (!info.exists) {
-      throw new Error("Output file could not be verified on device storage.");
-    }
-    if (typeof info.size === "number") {
-      result.sizeBytes = info.size;
-    }
-    if (result.sizeBytes === 0) {
-      throw new Error("Conversion generated an empty (0 byte) file.");
-    }
+  const validation = await validateOutputFile(result.uri, result.format);
+  if (!validation.valid) {
+    throw new Error(validation.reason || `Output validation failed for ${result.format.toUpperCase()}.`);
+  }
+  if (validation.sizeBytes > 0) {
+    result.sizeBytes = validation.sizeBytes;
   }
 }
 
@@ -124,6 +121,16 @@ export async function runLocalConversionJob(
   const nowIso = new Date().toISOString();
   const inputUri = file.localUri || file.preview_url;
 
+  const reportProgress: ProgressCallback = (pct, msg) => {
+    emitLocalJobProgress({
+      job_id: jobId,
+      status: "processing",
+      progress: pct,
+      message: msg,
+    });
+    onProgress?.(pct, msg);
+  };
+
   const job: ConversionJob = {
     id: jobId,
     operation: "convert",
@@ -140,8 +147,12 @@ export async function runLocalConversionJob(
     started_at: nowIso,
   };
   await saveLocalJob(job);
+  reportProgress(5, "Starting on-device conversion...");
 
   try {
+    if (isLocalJobCancelled(jobId)) {
+      throw new Error("Conversion cancelled.");
+    }
     await checkFreeDiskSpace(Math.max(file.size_bytes * 2, 1024 * 1024));
     let res: LocalConvertResult;
 
@@ -286,26 +297,31 @@ export async function runLocalConversionJob(
       }
       const outName = `${stem}.${tgt}`;
       const outUri = uniqueOutputUri(outName);
-      onProgress?.(25, `Converting PDF to ${tgt.toUpperCase()}...`);
-      if (tgt === "txt") {
-        const r = await pdfToTextNative(inputUri, outUri);
-        res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: "txt" };
-      } else if (tgt === "pptx") {
-        res = await pdfToPptxLocally(inputUri, file.original_filename, onProgress);
-      } else if (["docx", "doc", "html", "rtf", "odt", "xlsx"].includes(tgt)) {
-        const tmpTxt = uniqueOutputUri(`${stem}_extract.txt`);
-        const r = await pdfToTextNative(inputUri, tmpTxt);
-        const extracted = await FileSystem.readAsStringAsync(r.uri, { encoding: FileSystem.EncodingType.UTF8 });
-        await FileSystem.deleteAsync(r.uri, { idempotent: true });
-        if (tgt === "docx") res = await textToDocxLocally(extracted, file.original_filename, "txt", onProgress);
-        else if (tgt === "doc") res = await textToRtfLocally(extracted, file.original_filename, "txt", "doc", onProgress);
-        else if (tgt === "rtf") res = await textToRtfLocally(extracted, file.original_filename, "txt", "rtf", onProgress);
-        else if (tgt === "odt") res = await textToOdtLocally(extracted, file.original_filename, "txt", onProgress);
-        else if (tgt === "xlsx") res = await pdfTextToXlsxLocally(extracted, file.original_filename, onProgress);
-        else res = await pdfTextToHtmlLocally(extracted, file.original_filename);
-      } else {
-        const r = await pdfToImageNative(inputUri, outUri, tgt === "jpg" ? "jpg" : "png", 0, 150);
-        res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: tgt };
+      const unsubPdf = subscribePdfProgress((e) => reportProgress(e.progress, e.message || "Processing PDF..."));
+      try {
+        reportProgress(20, `Converting PDF to ${tgt.toUpperCase()}...`);
+        if (tgt === "txt") {
+          const r = await pdfToTextNative(inputUri, outUri);
+          res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: "txt" };
+        } else if (tgt === "pptx") {
+          res = await pdfToPptxLocally(inputUri, file.original_filename, reportProgress);
+        } else if (["docx", "doc", "html", "rtf", "odt", "xlsx"].includes(tgt)) {
+          const tmpTxt = uniqueOutputUri(`${stem}_extract.txt`);
+          const r = await pdfToTextNative(inputUri, tmpTxt);
+          const extracted = await FileSystem.readAsStringAsync(r.uri, { encoding: FileSystem.EncodingType.UTF8 });
+          await FileSystem.deleteAsync(r.uri, { idempotent: true });
+          if (tgt === "docx") res = await textToDocxLocally(extracted, file.original_filename, "txt", reportProgress);
+          else if (tgt === "doc") res = await textToRtfLocally(extracted, file.original_filename, "txt", "doc", reportProgress);
+          else if (tgt === "rtf") res = await textToRtfLocally(extracted, file.original_filename, "txt", "rtf", reportProgress);
+          else if (tgt === "odt") res = await textToOdtLocally(extracted, file.original_filename, "txt", reportProgress);
+          else if (tgt === "xlsx") res = await pdfTextToXlsxLocally(extracted, file.original_filename, reportProgress);
+          else res = await pdfTextToHtmlLocally(extracted, file.original_filename);
+        } else {
+          const r = await pdfToImageNative(inputUri, outUri, tgt === "jpg" ? "jpg" : "png", 0, 150);
+          res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: tgt };
+        }
+      } finally {
+        unsubPdf();
       }
     }
     // === OFFICE & EBOOKS (DOCX / DOC / PPTX / PPT / EPUB) ===
@@ -409,7 +425,7 @@ export async function runLocalConversionJob(
     }
 
     await verifyOutputExists(res);
-    onProgress?.(100, "Conversion complete!");
+    reportProgress(100, "Conversion complete!");
 
     const completed: ConversionJob = {
       ...job,
@@ -425,18 +441,35 @@ export async function runLocalConversionJob(
       completed_at: new Date().toISOString(),
     };
     await saveLocalJob(completed);
+    emitLocalJobProgress({
+      job_id: jobId,
+      status: "completed",
+      progress: 100,
+      message: "Completed on device",
+      output_file_id: res.uri,
+      output_filename: res.filename,
+      output_size_bytes: res.sizeBytes,
+    });
     return completed;
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : "On-device conversion failed.";
+    const cancelled = isLocalJobCancelled(jobId) || /cancel/i.test(errMsg);
     const failed: ConversionJob = {
       ...job,
-      status: "failed",
+      status: cancelled ? "cancelled" : "failed",
       progress: 0,
       message: errMsg,
       error_message: errMsg,
       completed_at: new Date().toISOString(),
     };
     await saveLocalJob(failed);
+    emitLocalJobProgress({
+      job_id: jobId,
+      status: failed.status,
+      progress: 0,
+      message: errMsg,
+      error_message: errMsg,
+    });
     throw err;
   }
 }

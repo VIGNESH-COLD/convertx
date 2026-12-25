@@ -157,7 +157,7 @@ jobs:
           | **Video & GIF** | \`MP4 ↔ MKV ↔ AVI ↔ MOV ↔ WebM\`, \`Video → GIF\` (palettegen), \`GIF → MP4\`, \`Video → MP3/WAV/AAC/M4A/FLAC/OGG\` | **FFmpeg 7.1.5** (\`libx264\`, \`libx265\`, \`libvpx\` VP8, \`mpeg4\`, \`libmp3lame\`, \`libvorbis\`, \`libopus\`) + Media3 |
           | **Audio** | \`MP3 ↔ WAV ↔ AAC ↔ FLAC ↔ OGG ↔ M4A\`, \`Audio → MP4\` (waveform cover card) | **FFmpeg 7.1.5** (\`libmp3lame\`, \`libvorbis\`, \`aac\`, \`flac\`, \`pcm_s16le\`) |
           | **Archives** | \`ZIP ↔ 7Z ↔ TAR ↔ TAR.GZ\`, \`RAR4\` read-only extract & convert | Apache Commons Compress + XZ + Junrar 8.1.2 |
-          | **Utilities & AI** | PDF Merge / Split / Compress / AES-256 Protect & Unlock, **QR Code (SVG/PNG/JPG)**, JSON ↔ CSV ↔ XML, optional **AI Background Removal** (\`u2netp.onnx\`, 4.6 MB on-demand download) | PDFBox-Android, AndroidSVG, ONNX Runtime 1.22.0 |
+          | **Utilities & AI** | PDF Merge / Split / Compress / AES-256 Protect & Unlock, **QR Code (SVG/PNG/JPG)**, JSON ↔ CSV ↔ XML, offline **AI Background Removal** (\`u2netp.onnx\` bundled/local model) | PDFBox-Android, AndroidSVG, ONNX Runtime 1.22.0 |
           EOF
 
       - name: Upload APK as workflow artifact

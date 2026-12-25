@@ -16,7 +16,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { AppInput, Card, Chip } from "@/components/UI";
 import { useConversion } from "@/context/ConversionContext";
 import { useTheme } from "@/context/ThemeContext";
-import { resolveAbsoluteUrl } from "@/services/api";
 import { listLocalHistory } from "@/services/localDb";
 import { FONT, SPACE } from "@/theme/design";
 import { formatBytes, formatRelativeDate } from "@/utils/format";
@@ -63,15 +62,14 @@ export default function HistoryScreen() {
 
   const handleOpenOrShare = async (url?: string | null) => {
     if (!url) return;
-    if (url.startsWith("file://") && Platform.OS !== "web") {
+    if ((url.startsWith("file://") || url.startsWith("content://")) && Platform.OS !== "web") {
       const ok = await Sharing.isAvailableAsync();
       if (ok) {
         await Sharing.shareAsync(url);
         return;
       }
     }
-    const abs = await resolveAbsoluteUrl(url);
-    await Linking.openURL(abs);
+    await Linking.openURL(url);
   };
 
   const filtered = useMemo(() => {

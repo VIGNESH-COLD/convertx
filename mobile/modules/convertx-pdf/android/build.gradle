@@ -30,4 +30,6 @@ android {
 
 dependencies {
   implementation "com.tom-roush:pdfbox-android:2.0.27.0"
+  // Offline Tesseract 5 + Leptonica OCR engine (bundled eng.traineddata in assets/tessdata/)
+  implementation "cz.adaptech.tesseract4android:tesseract4android:4.7.0"
 }
