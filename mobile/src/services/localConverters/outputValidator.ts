@@ -28,6 +28,47 @@ function asciiAt(bytes: Uint8Array, offset: number, len: number): string {
   return out;
 }
 
+function decodeLatin1(bytes: Uint8Array): string {
+  let out = "";
+  const chunk = 8192;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    const end = Math.min(bytes.length, i + chunk);
+    const slice = bytes.subarray(i, end);
+    out += String.fromCharCode(...slice);
+  }
+  return out;
+}
+
+function decodeUtf8(bytes: Uint8Array): string {
+  if (typeof TextDecoder !== "undefined") {
+    try {
+      return new TextDecoder("utf-8").decode(bytes);
+    } catch {
+      // fall through to manual UTF-8 decoding
+    }
+  }
+  let out = "";
+  let i = 0;
+  while (i < bytes.length) {
+    const c = bytes[i++];
+    if (c < 0x80) {
+      out += String.fromCharCode(c);
+    } else if (c >= 0xc0 && c < 0xe0 && i < bytes.length) {
+      out += String.fromCharCode(((c & 0x1f) << 6) | (bytes[i++] & 0x3f));
+    } else if (c >= 0xe0 && c < 0xf0 && i + 1 < bytes.length) {
+      out += String.fromCharCode(((c & 0x0f) << 12) | ((bytes[i++] & 0x3f) << 6) | (bytes[i++] & 0x3f));
+    } else if (c >= 0xf0 && i + 2 < bytes.length) {
+      const codePoint =
+        ((c & 0x07) << 18) | ((bytes[i++] & 0x3f) << 12) | ((bytes[i++] & 0x3f) << 6) | (bytes[i++] & 0x3f);
+      const cp = codePoint - 0x10000;
+      out += String.fromCharCode(0xd800 + (cp >> 10), 0xdc00 + (cp & 0x3ff));
+    } else {
+      out += "\ufffd";
+    }
+  }
+  return out;
+}
+
 /**
  * Verifies that raw leading bytes of an output file genuinely match the target format signature.
  * Ensures no fake extension renames, empty outputs, or corrupt containers slip through.
@@ -92,7 +133,7 @@ export function verifyFormatSignature(bytes: Uint8Array, targetFormat: string): 
         ? { valid: true }
         : { valid: false, reason: "Missing MP3 ID3 or MPEG sync frame." };
     case "aac":
-      return bytes.length >= 2 && bytes[0] === 0xff && (bytes[1] & 0xf0) === 0xf0
+      return bytes.length >= 2 && bytes[0] === 0xff && (bytes[1] & 0xf6) === 0xf0
         ? { valid: true }
         : { valid: false, reason: "Missing AAC ADTS sync word." };
     case "mp4":
@@ -256,7 +297,7 @@ export async function verifyFormatStructure(
     }
 
     if (fmt === "pdf") {
-      const text = new TextDecoder("latin1").decode(data);
+      const text = decodeLatin1(data);
       const hasEof = text.includes("%%EOF");
       const pageMatches = text.match(/\/Type\s*\/Page\b/g);
       const pageCount = pageMatches ? pageMatches.length : 0;
@@ -270,13 +311,13 @@ export async function verifyFormatStructure(
     }
 
     if (fmt === "json") {
-      const text = new TextDecoder("utf-8").decode(data);
+      const text = decodeUtf8(data).replace(/^\uFEFF/, "");
       JSON.parse(text);
       return { valid: true, validationLevel: "structural" };
     }
 
     if (fmt === "xml") {
-      const text = new TextDecoder("utf-8").decode(data);
+      const text = decodeUtf8(data).replace(/^\uFEFF/, "");
       const result = XMLValidator.validate(text);
       if (result !== true) {
         return { valid: false, validationLevel: "structural", reason: `Invalid XML output: ${result.err?.msg || "parse error"}` };
@@ -285,7 +326,7 @@ export async function verifyFormatStructure(
     }
 
     if (fmt === "svg") {
-      const text = new TextDecoder("utf-8").decode(data);
+      const text = decodeUtf8(data).replace(/^\uFEFF/, "");
       if (!/<svg[\s>]/i.test(text) || !/<\/svg>/i.test(text)) {
         return { valid: false, validationLevel: "structural", reason: "SVG missing root <svg> element." };
       }
@@ -293,7 +334,7 @@ export async function verifyFormatStructure(
     }
 
     if (fmt === "html") {
-      const text = new TextDecoder("utf-8").decode(data);
+      const text = decodeUtf8(data).replace(/^\uFEFF/, "");
       if (!/<[a-z][\s\S]*>/i.test(text)) {
         return { valid: false, validationLevel: "structural", reason: "HTML contains no markup tags." };
       }
@@ -301,13 +342,13 @@ export async function verifyFormatStructure(
     }
 
     if (fmt === "csv") {
-      const text = new TextDecoder("utf-8").decode(data).trim();
+      const text = decodeUtf8(data).replace(/^\uFEFF/, "").trim();
       if (!text) return { valid: false, validationLevel: "structural", reason: "CSV output is empty." };
       return { valid: true, validationLevel: "structural", details: { lineCount: text.split(/\r?\n/).length } };
     }
 
     if (fmt === "rtf") {
-      const text = new TextDecoder("latin1").decode(data).trim();
+      const text = decodeLatin1(data).trim();
       if (!text.startsWith("{\\rtf") || !text.endsWith("}")) {
         return { valid: false, validationLevel: "structural", reason: "RTF missing opening {\\rtf or closing } brace." };
       }

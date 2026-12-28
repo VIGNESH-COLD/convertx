@@ -46,15 +46,24 @@ function escapeHtml(s: string): string {
 }
 
 function decodeHtmlEntities(s: string): string {
-  return s
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)));
+  return s.replace(/&(#x[0-9a-f]+|#\d+|nbsp|amp|lt|gt|quot|apos);/gi, (match, entity: string) => {
+    const lower = entity.toLowerCase();
+    if (lower === "nbsp") return " ";
+    if (lower === "amp") return "&";
+    if (lower === "lt") return "<";
+    if (lower === "gt") return ">";
+    if (lower === "quot") return '"';
+    if (lower === "apos") return "'";
+    if (lower.startsWith("#x")) {
+      const code = parseInt(lower.slice(2), 16);
+      return Number.isFinite(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
+    }
+    if (lower.startsWith("#")) {
+      const code = parseInt(lower.slice(1), 10);
+      return Number.isFinite(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
+    }
+    return match;
+  });
 }
 
 /**
@@ -62,6 +71,8 @@ function decodeHtmlEntities(s: string): string {
  */
 export function htmlToParagraphs(html: string): StructuredParagraph[] {
   const cleaned = html
+    .replace(/<head[\s\S]*?<\/head>/gi, "")
+    .replace(/<title[\s\S]*?<\/title>/gi, "")
     .replace(/<style[\s\S]*?<\/style>/gi, "")
     .replace(/<script[\s\S]*?<\/script>/gi, "")
     .replace(/<br\s*\/?>/gi, "\n");
@@ -76,7 +87,9 @@ export function htmlToParagraphs(html: string): StructuredParagraph[] {
     const tag = match[1].toLowerCase();
     const inner = match[2];
     const hasBold = /<(strong|b)\b/i.test(inner);
-    const text = decodeHtmlEntities(inner.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+    const cellNormalized =
+      tag === "tr" ? inner.replace(/<\/(td|th)\s*>\s*<(td|th)[^>]*>/gi, " | ") : inner;
+    const text = decodeHtmlEntities(cellNormalized.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
     if (!text) continue;
     if (tag.startsWith("h")) {
       const level = Math.min(3, Math.max(1, Number(tag[1]) || 1));
@@ -597,12 +610,29 @@ function collectAtText(node: unknown, out: string[]): void {
   }
 }
 
+function resolvePptxTarget(baseDir: string, rawTarget: string): string {
+  let decoded = rawTarget;
+  try {
+    decoded = decodeURIComponent(rawTarget);
+  } catch {
+    decoded = rawTarget;
+  }
+  const combined = decoded.startsWith("/") ? decoded.slice(1) : `${baseDir}/${decoded}`;
+  const parts: string[] = [];
+  for (const part of combined.split("/")) {
+    if (!part || part === ".") continue;
+    if (part === "..") parts.pop();
+    else parts.push(part);
+  }
+  return parts.join("/");
+}
+
 /**
  * Parses a real OOXML .pptx archive into ordered slides with text paragraphs and embedded images.
  */
 export async function parsePptxBase64(b64: string): Promise<ParsedSlide[]> {
   const zip = await JSZip.loadAsync(b64, { base64: true });
-  const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@_" });
+  const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@_", trimValues: false });
 
   const slideFiles = Object.keys(zip.files)
     .filter((f) => /^ppt\/slides\/slide\d+\.xml$/i.test(f))
@@ -632,7 +662,7 @@ export async function parsePptxBase64(b64: string): Promise<ParsedSlide[]> {
         const type = String(rel?.["@_Type"] || "");
         const target = String(rel?.["@_Target"] || "");
         if (!type.includes("/image") || !target) continue;
-        const normalized = target.replace(/^\.\.\//, "ppt/").replace(/^\/+/, "");
+        const normalized = resolvePptxTarget("ppt/slides", target);
         const imgFile = zip.file(normalized);
         if (!imgFile) continue;
         const ext = normalized.split(".").pop()?.toLowerCase() || "png";

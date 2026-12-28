@@ -308,8 +308,12 @@ export async function runLocalConversionJob(
         } else if (["docx", "doc", "html", "rtf", "odt", "xlsx"].includes(tgt)) {
           const tmpTxt = uniqueOutputUri(`${stem}_extract.txt`);
           const r = await pdfToTextNative(inputUri, tmpTxt);
-          const extracted = await FileSystem.readAsStringAsync(r.uri, { encoding: FileSystem.EncodingType.UTF8 });
-          await FileSystem.deleteAsync(r.uri, { idempotent: true });
+          let extracted = "";
+          try {
+            extracted = await FileSystem.readAsStringAsync(r.uri, { encoding: FileSystem.EncodingType.UTF8 });
+          } finally {
+            await FileSystem.deleteAsync(r.uri, { idempotent: true });
+          }
           if (tgt === "docx") res = await textToDocxLocally(extracted, file.original_filename, "txt", reportProgress);
           else if (tgt === "doc") res = await textToRtfLocally(extracted, file.original_filename, "txt", "doc", reportProgress);
           else if (tgt === "rtf") res = await textToRtfLocally(extracted, file.original_filename, "txt", "rtf", reportProgress);
@@ -350,11 +354,43 @@ export async function runLocalConversionJob(
         } finally {
           unsub();
         }
-      } else if (tgt === "avif" || tgt === "tiff" || (src === "ico" && tgt !== "pdf")) {
+      } else if ((src === "ico" || src === "avif" || src === "tiff") && tgt === "pdf") {
+        if (!isMediaModuleAvailable) throw new Error(`${src.toUpperCase()} → PDF requires the ConvertX Android APK.`);
+        const tmpPng = uniqueOutputUri(`${stem}_${src}_tmp.png`);
+        const decoded = await ffmpegImageNative(inputUri, tmpPng, { targetFormat: "png", quality: 100 });
+        try {
+          res = await imagesToPdfLocally([{ uri: decoded.uri, name: `${stem}.png` }], `${stem}.pdf`, onProgress);
+        } finally {
+          await FileSystem.deleteAsync(decoded.uri, { idempotent: true });
+        }
+      } else if (src === "avif" && tgt === "ico") {
+        if (!isMediaModuleAvailable) throw new Error("AVIF → ICO requires the ConvertX Android APK.");
+        const tmpPng = uniqueOutputUri(`${stem}_avif_tmp.png`);
+        const decoded = await ffmpegImageNative(inputUri, tmpPng, { targetFormat: "png", quality: 100 });
+        try {
+          const r = await convertImageAdvancedNative(
+            decoded.uri,
+            outUri,
+            "ico",
+            q,
+            Number(options.width) || 0,
+            Number(options.height) || 0
+          );
+          res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: "ico" };
+        } finally {
+          await FileSystem.deleteAsync(decoded.uri, { idempotent: true });
+        }
+      } else if (
+        tgt === "avif" ||
+        tgt === "tiff" ||
+        src === "avif" ||
+        src === "tiff" ||
+        (src === "ico" && tgt !== "pdf")
+      ) {
         if (!isMediaModuleAvailable) {
           throw new Error(`Native ${tgt.toUpperCase()} conversion requires the ConvertX Android APK.`);
         }
-        onProgress?.(25, `Encoding ${tgt.toUpperCase()} with FFmpeg...`);
+        reportProgress(25, `Encoding ${tgt.toUpperCase()} with FFmpeg...`);
         const r = await ffmpegImageNative(inputUri, outUri, {
           targetFormat: tgt,
           quality: q,
@@ -362,20 +398,11 @@ export async function runLocalConversionJob(
           maxHeight: Number(options.height) || 0,
         });
         res = { uri: r.uri, filename: outName, sizeBytes: r.sizeBytes, format: tgt };
-      } else if (src === "ico" && tgt === "pdf") {
-        if (!isMediaModuleAvailable) throw new Error("ICO → PDF requires the ConvertX Android APK.");
-        const tmpPng = uniqueOutputUri(`${stem}_ico_tmp.png`);
-        const decoded = await ffmpegImageNative(inputUri, tmpPng, { targetFormat: "png", quality: 100 });
-        try {
-          res = await imagesToPdfLocally([{ uri: decoded.uri, name: `${stem}.png` }], `${stem}.pdf`, onProgress);
-        } finally {
-          await FileSystem.deleteAsync(decoded.uri, { idempotent: true });
-        }
-      } else if (tgt === "bmp" || tgt === "ico" || src === "avif" || src === "tiff") {
+      } else if (tgt === "bmp" || tgt === "ico") {
         if (!isMediaModuleAvailable) {
           throw new Error(`Native ${tgt.toUpperCase()} conversion requires the ConvertX Android APK.`);
         }
-        onProgress?.(30, `Encoding ${tgt.toUpperCase()} natively...`);
+        reportProgress(30, `Encoding ${tgt.toUpperCase()} natively...`);
         const r = await convertImageAdvancedNative(
           inputUri,
           outUri,

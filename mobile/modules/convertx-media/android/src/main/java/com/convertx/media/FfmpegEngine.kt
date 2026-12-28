@@ -40,7 +40,9 @@ object FfmpegEngine {
    */
   private fun resolveReadablePath(context: Context, rawUri: String): Pair<String, File?> {
     if (rawUri.startsWith("file://")) {
-      val path = Uri.parse(rawUri).path ?: rawUri.removePrefix("file://")
+      val parsed = Uri.parse(rawUri).path
+      val stripped = rawUri.removePrefix("file://")
+      val path = if (parsed != null && File(parsed).exists()) parsed else stripped
       return path to null
     }
     if (!rawUri.startsWith("content://")) {
@@ -193,7 +195,7 @@ object FfmpegEngine {
       }
     }
     if (targetHeight > 0) {
-      val evenH = if (targetHeight % 2 == 0) targetHeight else targetHeight - 1
+      val evenH = (if (targetHeight % 2 == 0) targetHeight else targetHeight - 1).coerceAtLeast(2)
       filters.add("scale=-2:$evenH")
     } else {
       filters.add("scale=trunc(iw/2)*2:trunc(ih/2)*2")
@@ -475,10 +477,17 @@ object FfmpegEngine {
       val q = quality.coerceIn(10, 100)
       val args = mutableListOf("-y", "-i", inputPath, "-frames:v", "1")
 
+      val filters = mutableListOf<String>()
       if (maxWidth > 0 || maxHeight > 0) {
         val w = if (maxWidth > 0) maxWidth.coerceAtMost(4096).toString() else "-1"
         val h = if (maxHeight > 0) maxHeight.coerceAtMost(4096).toString() else "-1"
-        args.addAll(listOf("-vf", "scale=$w:$h:force_original_aspect_ratio=decrease"))
+        filters.add("scale=$w:$h:force_original_aspect_ratio=decrease")
+      }
+      if (fmt == "avif") {
+        filters.add("scale=max(2\\,trunc(iw/2)*2):max(2\\,trunc(ih/2)*2)")
+      }
+      if (filters.isNotEmpty()) {
+        args.addAll(listOf("-vf", filters.joinToString(",")))
       }
 
       when (fmt) {

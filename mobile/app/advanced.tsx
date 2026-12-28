@@ -20,6 +20,7 @@ const GIF_LIMITS = [
   { label: "5 s", value: "5" },
   { label: "10 s", value: "10" },
   { label: "15 s", value: "15" },
+  { label: "60 s", value: "60" },
 ];
 const AUDIO_BITRATES = ["128k", "192k", "320k"];
 const SAMPLE_RATES = [

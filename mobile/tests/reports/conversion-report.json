@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-25T09:01:16.434Z",
+  "generated_at": "2026-12-27T13:59:20.544Z",
   "environment": {
     "node": "v22.23.5",
     "android_device_attached": false
@@ -1831,7 +1831,7 @@
       "semantic_fidelity_verified": true,
       "requires_android_device": false,
       "details": {
-        "lineCount": 2
+        "lineCount": 3
       }
     },
     {

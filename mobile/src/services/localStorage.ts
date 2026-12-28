@@ -12,9 +12,19 @@ export function getTempDir(): string {
   return `${FileSystem.cacheDirectory || ""}${TEMP_SUBDIR}`;
 }
 
+let uriSeq = 0;
+
+function nextStamp(): string {
+  uriSeq = (uriSeq + 1) % 46656;
+  return `${Date.now().toString(36)}_${uriSeq.toString(36)}`;
+}
+
 export async function ensureLocalDirs(): Promise<void> {
   if (Platform.OS === "web") return;
-  const dirs = [getOutputsDir(), getTempDir()];
+  const dirs = [
+    FileSystem.documentDirectory ? getOutputsDir() : "",
+    FileSystem.cacheDirectory ? getTempDir() : "",
+  ];
   for (const dir of dirs) {
     if (!dir) continue;
     const info = await FileSystem.getInfoAsync(dir);
@@ -26,13 +36,12 @@ export async function ensureLocalDirs(): Promise<void> {
 
 export function uniqueOutputUri(filename: string): string {
   const clean = filename.replace(/[^a-zA-Z0-9._-]+/g, "_");
-  const stamp = Date.now().toString(36);
-  return `${getOutputsDir()}${stamp}_${clean}`;
+  return `${getOutputsDir()}${nextStamp()}_${clean}`;
 }
 
 export function uniqueTempUri(name: string): string {
   const clean = name.replace(/[^a-zA-Z0-9._-]+/g, "_");
-  return `${getTempDir()}${Date.now().toString(36)}_${clean}`;
+  return `${getTempDir()}${nextStamp()}_${clean}`;
 }
 
 /**

@@ -125,33 +125,44 @@ object OcrEngine {
    * Converts bitmap to high-contrast grayscale suitable for Tesseract OCR.
    */
   fun preprocessForOcr(source: Bitmap): Bitmap {
-    val w = source.width
-    val h = source.height
-    val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(out)
-    canvas.drawColor(Color.WHITE)
+    val safeSource = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
+      source.config == Bitmap.Config.HARDWARE
+    ) {
+      source.copy(Bitmap.Config.ARGB_8888, false)
+    } else {
+      source
+    }
+    try {
+      val w = safeSource.width
+      val h = safeSource.height
+      val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+      val canvas = Canvas(out)
+      canvas.drawColor(Color.WHITE)
 
-    val cm = ColorMatrix().apply {
-      setSaturation(0f)
-      // Slight contrast boost to sharpen faded scans while preserving anti-aliasing
-      val contrast = 1.25f
-      val translate = (-0.5f * contrast + 0.5f) * 255f
-      postConcat(
-        ColorMatrix(
-          floatArrayOf(
-            contrast, 0f, 0f, 0f, translate,
-            0f, contrast, 0f, 0f, translate,
-            0f, 0f, contrast, 0f, translate,
-            0f, 0f, 0f, 1f, 0f
+      val cm = ColorMatrix().apply {
+        setSaturation(0f)
+        // Slight contrast boost to sharpen faded scans while preserving anti-aliasing
+        val contrast = 1.25f
+        val translate = (-0.5f * contrast + 0.5f) * 255f
+        postConcat(
+          ColorMatrix(
+            floatArrayOf(
+              contrast, 0f, 0f, 0f, translate,
+              0f, contrast, 0f, 0f, translate,
+              0f, 0f, contrast, 0f, translate,
+              0f, 0f, 0f, 1f, 0f
+            )
           )
         )
-      )
+      }
+      val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+        colorFilter = ColorMatrixColorFilter(cm)
+      }
+      canvas.drawBitmap(safeSource, 0f, 0f, paint)
+      return out
+    } finally {
+      if (safeSource !== source) safeSource.recycle()
     }
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-      colorFilter = ColorMatrixColorFilter(cm)
-    }
-    canvas.drawBitmap(source, 0f, 0f, paint)
-    return out
   }
 
   /**

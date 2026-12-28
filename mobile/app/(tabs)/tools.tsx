@@ -126,7 +126,7 @@ export default function ToolsScreen() {
       for (const asset of res.assets) {
         next.push({ uri: asset.uri, name: asset.name });
       }
-      setPickedFiles((prev) => [...prev, ...next]);
+      setPickedFiles((prev) => (selectedTool.multiple ? [...prev, ...next] : next.slice(0, 1)));
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Could not load file";
       if (Platform.OS !== "web") Alert.alert("Error", msg);
@@ -288,7 +288,9 @@ export default function ToolsScreen() {
                     <Feather name="upload" size={20} color={colors.acc} />
                     <Text style={{ fontFamily: FONT.semibold, color: colors.text, fontSize: 14 }}>
                       {pickedFiles.length > 0
-                        ? `${pickedFiles.length} file(s) selected — tap to add more`
+                        ? selectedTool.multiple
+                          ? `${pickedFiles.length} file(s) selected — tap to add more`
+                          : "1 file selected — tap to replace"
                         : selectedTool.multiple
                           ? "Select multiple files"
                           : "Select file"}

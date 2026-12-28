@@ -32,31 +32,67 @@ function escapeHtml(s: string): string {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] || c));
 }
 
+const B64_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
 function base64ToBytes(b64: string): Uint8Array {
-  const binary = globalThis.atob(b64.replace(/\s+/g, ""));
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
+  const clean = b64.replace(/\s+/g, "");
+  if (typeof globalThis.atob === "function") {
+    const binary = globalThis.atob(clean);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
   }
-  return bytes;
+  const stripped = clean.replace(/=+$/, "");
+  const out = new Uint8Array(Math.floor((stripped.length * 3) / 4));
+  let ptr = 0;
+  for (let i = 0; i < stripped.length; i += 4) {
+    const c0 = B64_CHARS.indexOf(stripped[i]);
+    const c1 = B64_CHARS.indexOf(stripped[i + 1]);
+    const c2 = i + 2 < stripped.length ? B64_CHARS.indexOf(stripped[i + 2]) : -1;
+    const c3 = i + 3 < stripped.length ? B64_CHARS.indexOf(stripped[i + 3]) : -1;
+    if (c0 < 0 || c1 < 0) break;
+    out[ptr++] = (c0 << 2) | (c1 >> 4);
+    if (c2 >= 0) out[ptr++] = ((c1 & 15) << 4) | (c2 >> 2);
+    if (c3 >= 0) out[ptr++] = ((c2 & 3) << 6) | c3;
+  }
+  return out.subarray(0, ptr);
 }
 
 function base64ToArrayBuffer(b64: string): ArrayBuffer {
-  return base64ToBytes(b64).buffer as ArrayBuffer;
+  const bytes = base64ToBytes(b64);
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 }
 
 function stripHtmlTags(html: string): string {
   return html
+    .replace(/<head[\s\S]*?<\/head>/gi, "")
+    .replace(/<title[\s\S]*?<\/title>/gi, "")
     .replace(/<style[\s\S]*?<\/style>/gi, "")
     .replace(/<script[\s\S]*?<\/script>/gi, "")
     .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/(p|div|li|h[1-6]|tr)>/gi, "\n")
+    .replace(/<\/(td|th)\s*>\s*<(td|th)[^>]*>/gi, "\t")
+    .replace(/<\/(p|div|li|h[1-6]|tr|blockquote|pre)>/gi, "\n")
     .replace(/<[^>]+>/g, "")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
+    .replace(/&(#x[0-9a-f]+|#\d+|nbsp|amp|lt|gt|quot|apos);/gi, (match, entity: string) => {
+      const lower = entity.toLowerCase();
+      if (lower === "nbsp") return " ";
+      if (lower === "amp") return "&";
+      if (lower === "lt") return "<";
+      if (lower === "gt") return ">";
+      if (lower === "quot") return '"';
+      if (lower === "apos") return "'";
+      if (lower.startsWith("#x")) {
+        const code = parseInt(lower.slice(2), 16);
+        return Number.isFinite(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
+      }
+      if (lower.startsWith("#")) {
+        const code = parseInt(lower.slice(1), 10);
+        return Number.isFinite(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
+      }
+      return match;
+    })
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
@@ -283,6 +319,14 @@ function resolveZipPath(baseDir: string, relPath: string): string {
   return parts.join("/");
 }
 
+function safeDecodeUriComponent(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 export async function convertEpubLocally(
   inputUri: string,
   originalFilename: string,
@@ -304,7 +348,8 @@ export async function convertEpubLocally(
   const containerXml = await containerFile.async("string");
   const containerObj = parser.parse(containerXml);
   const rootfile = containerObj?.container?.rootfiles?.rootfile;
-  const opfPath: string = Array.isArray(rootfile) ? rootfile[0]?.["@_full-path"] : rootfile?.["@_full-path"];
+  const rawOpfPath: string = Array.isArray(rootfile) ? rootfile[0]?.["@_full-path"] : rootfile?.["@_full-path"];
+  const opfPath = rawOpfPath && zip.file(rawOpfPath) ? rawOpfPath : rawOpfPath ? safeDecodeUriComponent(rawOpfPath) : "";
   if (!opfPath || !zip.file(opfPath)) {
     throw new Error("Invalid EPUB: could not locate OPF package manifest.");
   }
@@ -329,8 +374,9 @@ export async function convertEpubLocally(
     const idref = spineRefs[i]?.["@_idref"];
     const href = idToHref.get(String(idref || ""));
     if (!href) continue;
-    const fullHref = resolveZipPath(opfDir, decodeURIComponent(href.split("#")[0]));
-    const chapterFile = zip.file(fullHref);
+    const rawHref = href.split("#")[0];
+    const resolvedDecoded = resolveZipPath(opfDir, safeDecodeUriComponent(rawHref));
+    const chapterFile = zip.file(resolvedDecoded) || zip.file(resolveZipPath(opfDir, rawHref));
     if (!chapterFile) continue;
     const rawHtml = await chapterFile.async("string");
     const bodyMatch = rawHtml.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
@@ -528,7 +574,7 @@ export async function pdfToPptxLocally(
     const zip = await JSZip.loadAsync(zipB64, { base64: true });
     const imgNames = Object.keys(zip.files)
       .filter((n) => /\.(png|jpg|jpeg)$/i.test(n))
-      .sort();
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }));
     const slideInputs = [];
     for (const name of imgNames) {
       const b64 = await zip.file(name)!.async("base64");

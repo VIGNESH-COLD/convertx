@@ -182,9 +182,12 @@ class ConvertXMediaModule : Module() {
     val w = (bitmap.width * ratio).toInt().coerceIn(16, 256)
     val h = (bitmap.height * ratio).toInt().coerceIn(16, 256)
     val scaled = Bitmap.createScaledBitmap(bitmap, w, h, true)
-
     val pngStream = ByteArrayOutputStream()
-    scaled.compress(Bitmap.CompressFormat.PNG, 100, pngStream)
+    try {
+      scaled.compress(Bitmap.CompressFormat.PNG, 100, pngStream)
+    } finally {
+      if (scaled !== bitmap) scaled.recycle()
+    }
     val pngBytes = pngStream.toByteArray()
 
     // ICONDIR (6 bytes) + ICONDIRENTRY (16 bytes) + PNG data
@@ -593,21 +596,21 @@ class ConvertXMediaModule : Module() {
     AsyncFunction("convertImageAdvanced") { inputUri: String, outputPath: String, targetFormat: String, quality: Int, maxWidth: Int, maxHeight: Int ->
       val outFile = ensureParent(outputPath)
       val decoded = decodeBitmap(parseUri(inputUri))
-      val working = if (maxWidth > 0 || maxHeight > 0) {
-        val tw = if (maxWidth > 0) maxWidth else decoded.width
-        val th = if (maxHeight > 0) maxHeight else decoded.height
-        val ratio = min(tw.toFloat() / decoded.width, th.toFloat() / decoded.height).coerceAtMost(1f)
-        val nw = (decoded.width * ratio).toInt().coerceAtLeast(1)
-        val nh = (decoded.height * ratio).toInt().coerceAtLeast(1)
-        Bitmap.createScaledBitmap(decoded, nw, nh, true)
-      } else {
-        decoded
-      }
-
+      var working: Bitmap? = null
       try {
+        working = if (maxWidth > 0 || maxHeight > 0) {
+          val tw = if (maxWidth > 0) maxWidth else decoded.width
+          val th = if (maxHeight > 0) maxHeight else decoded.height
+          val ratio = min(tw.toFloat() / decoded.width, th.toFloat() / decoded.height).coerceAtMost(1f)
+          val nw = (decoded.width * ratio).toInt().coerceAtLeast(1)
+          val nh = (decoded.height * ratio).toInt().coerceAtLeast(1)
+          Bitmap.createScaledBitmap(decoded, nw, nh, true)
+        } else {
+          decoded
+        }
         writeEncodedBitmap(working, outFile, targetFormat, quality, flattenForJpeg = true)
       } finally {
-        if (working !== decoded) working.recycle()
+        if (working != null && working !== decoded) working.recycle()
         decoded.recycle()
       }
 

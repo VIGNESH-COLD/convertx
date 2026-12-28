@@ -60,6 +60,22 @@ export async function createZipArchiveLocally(
   };
 }
 
+function bytesToBase64(bytes: Uint8Array): string {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 3) {
+    const a = bytes[i];
+    const b = i + 1 < bytes.length ? bytes[i + 1] : 0;
+    const c = i + 2 < bytes.length ? bytes[i + 2] : 0;
+    const triple = (a << 16) | (b << 8) | c;
+    out += alphabet[(triple >> 18) & 63];
+    out += alphabet[(triple >> 12) & 63];
+    out += i + 1 < bytes.length ? alphabet[(triple >> 6) & 63] : "=";
+    out += i + 2 < bytes.length ? alphabet[triple & 63] : "=";
+  }
+  return out;
+}
+
 export async function inspectAndExtractZipLocally(
   inputUri: string,
   originalFilename: string,
@@ -90,8 +106,13 @@ export async function inspectAndExtractZipLocally(
 
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
-    // Path traversal guard
-    if (entry.name.startsWith("/") || entry.name.includes("..")) {
+    // Path traversal guard (blocks leading slashes, drive letters, and '..' path segments without blocking 'report..v2.txt')
+    if (
+      entry.name.startsWith("/") ||
+      entry.name.startsWith("\\") ||
+      /^[a-zA-Z]:/.test(entry.name) ||
+      /(^|[\\/])\.\.([\\/]|$)/.test(entry.name)
+    ) {
       throw new Error(`Blocked unsafe path inside ZIP: ${entry.name}`);
     }
     if (entry.dir) {
@@ -108,13 +129,13 @@ export async function inspectAndExtractZipLocally(
     reportLines.push(`[FILE] ${entry.name} (${data.byteLength} bytes)`);
 
     if (Platform.OS !== "web") {
-      const target = `${extractDir}${entry.name}`;
+      const normalizedName = entry.name.replace(/\\/g, "/");
+      const target = `${extractDir}${normalizedName}`;
       const parent = target.slice(0, target.lastIndexOf("/") + 1);
       if (parent) {
         await FileSystem.makeDirectoryAsync(parent, { intermediates: true });
       }
-      const entryB64 = await entry.async("base64");
-      await FileSystem.writeAsStringAsync(target, entryB64, { encoding: FileSystem.EncodingType.Base64 });
+      await FileSystem.writeAsStringAsync(target, bytesToBase64(data), { encoding: FileSystem.EncodingType.Base64 });
     }
     onProgress?.(25 + Math.round(((i + 1) / Math.max(1, entries.length)) * 65), `Unpacked ${i + 1}/${entries.length}`);
   }

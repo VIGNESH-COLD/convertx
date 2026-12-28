@@ -43,7 +43,7 @@ export const DEFAULT_ADVANCED_SETTINGS: AdvancedSettings = {
   resolution: "720p",
   aspectRatio: "16:9",
   fps: "30",
-  gifDuration: "10",
+  gifDuration: "60",
   gifTrimStart: "00:00:00.00",
   gifTrimEnd: "00:00:00.00",
   gifWidth: "400",
@@ -108,15 +108,19 @@ export function ConversionProvider({ children }: { children: React.ReactNode }) 
 
   useEffect(() => {
     (async () => {
-      await ensureLocalDirs();
-      if (await isPreferenceEnabled(AUTO_CLEANUP_PREFERENCE)) {
-        await cleanupStaleTempFiles();
+      try {
+        await ensureLocalDirs();
+        if (await isPreferenceEnabled(AUTO_CLEANUP_PREFERENCE)) {
+          await cleanupStaleTempFiles();
+        }
+        await Promise.all([
+          refreshCapabilities(),
+          refreshHistory(),
+          refreshFavorites(),
+        ]);
+      } catch {
+        // avoid unhandled rejection during startup initialization
       }
-      await Promise.all([
-        refreshCapabilities(),
-        refreshHistory(),
-        refreshFavorites(),
-      ]);
     })();
   }, []);
 

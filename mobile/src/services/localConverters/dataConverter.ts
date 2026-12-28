@@ -15,12 +15,31 @@ function stemOf(filename: string): string {
   return (filename || "data").replace(/\.[^.]+$/, "") || "data";
 }
 
+function stripBom(str: string): string {
+  return str.charCodeAt(0) === 0xfeff ? str.slice(1) : str;
+}
+
 function bytesOfUtf8(str: string): number {
-  try {
-    return new TextEncoder().encode(str).length;
-  } catch {
-    return str.length;
+  let bytes = 0;
+  for (let i = 0; i < str.length; i++) {
+    const code = str.charCodeAt(i);
+    if (code < 0x80) {
+      bytes += 1;
+    } else if (code < 0x800) {
+      bytes += 2;
+    } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < str.length) {
+      const next = str.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        bytes += 4;
+        i += 1;
+      } else {
+        bytes += 3;
+      }
+    } else {
+      bytes += 3;
+    }
   }
+  return bytes;
 }
 
 export async function writeTextOutput(
@@ -46,6 +65,8 @@ function rowsToStyledHtml(rows: unknown[][], title: string): string {
   const capped = rows.slice(0, 500);
   const header = capped[0] || [];
   const body = capped.slice(1);
+  const colCount = capped.reduce((max, row) => Math.max(max, Array.isArray(row) ? row.length : 0), header.length);
+  const cols = Array.from({ length: colCount }, (_, i) => i);
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>
 <style>
   body { font-family: -apple-system, system-ui, sans-serif; color: #242521; padding: 20px; font-size: 12px; background: #FAF9F5; }
@@ -55,9 +76,9 @@ function rowsToStyledHtml(rows: unknown[][], title: string): string {
   th { background: #16865B; color: #FFFFFF; font-weight: 700; }
   tr:nth-child(even) td { background: #F5F3ED; }
 </style></head><body><h2>${escapeHtml(title)}</h2><table><thead><tr>
-${header.map((h) => `<th>${escapeHtml(String(h ?? ""))}</th>`).join("")}
+${cols.map((i) => `<th>${escapeHtml(String(header[i] ?? ""))}</th>`).join("")}
 </tr></thead><tbody>
-${body.map((r) => `<tr>${header.map((_, i) => `<td>${escapeHtml(String(r[i] ?? ""))}</td>`).join("")}</tr>`).join("")}
+${body.map((r) => `<tr>${cols.map((i) => `<td>${escapeHtml(String(r[i] ?? ""))}</td>`).join("")}</tr>`).join("")}
 </tbody></table></body></html>`;
 }
 
@@ -79,6 +100,146 @@ async function htmlToPdfFile(html: string, outName: string): Promise<LocalConver
   };
 }
 
+/**
+ * Parses JSON (with optional UTF-8 BOM or JSONL/NDJSON fallback).
+ */
+function parseJsonSafely(rawText: string): unknown {
+  const cleaned = rawText.replace(/^\uFEFF/, "").trim();
+  if (!cleaned) {
+    throw new Error("Input JSON file is empty.");
+  }
+  try {
+    return JSON.parse(cleaned);
+  } catch (err) {
+    // Try JSONL / NDJSON (one JSON object per line)
+    const lines = cleaned.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (lines.length > 1) {
+      try {
+        return lines.map((line) => JSON.parse(line));
+      } catch {
+        // fall through to original error
+      }
+    }
+    throw new Error(`Invalid JSON: ${err instanceof Error ? err.message : "could not parse file"}`);
+  }
+}
+
+/**
+ * Recursively flattens a nested JSON value into dot-notation key/value pairs so
+ * XLSX.utils.json_to_sheet never silently drops objects or arrays.
+ */
+function flattenRecord(obj: Record<string, unknown>, prefix = "", out: Record<string, unknown> = {}): Record<string, unknown> {
+  for (const [k, v] of Object.entries(obj)) {
+    const key = prefix ? `${prefix}.${k}` : k;
+    if (v === null || v === undefined) {
+      out[key] = "";
+    } else if (Array.isArray(v)) {
+      if (v.length === 0) {
+        out[key] = "";
+      } else if (v.every((item) => item === null || typeof item !== "object")) {
+        out[key] = v.map((item) => String(item ?? "")).join("; ");
+      } else {
+        out[key] = JSON.stringify(v);
+      }
+    } else if (typeof v === "object") {
+      flattenRecord(v as Record<string, unknown>, key, out);
+    } else {
+      out[key] = v;
+    }
+  }
+  return out;
+}
+
+/**
+ * Normalizes any valid JSON structure into a flat array of tabular row records.
+ * Handles:
+ *  - Array of objects: [{a:1}, {a:2}]
+ *  - Wrapped array object: {data: [{a:1}, {a:2}]}
+ *  - Single object (flat or nested): {user: {name: "Alice"}}
+ *  - Array of primitives: ["apple", "banana"]
+ *  - Empty array / primitive scalar
+ */
+function normalizeJsonToRecords(parsed: unknown): Record<string, unknown>[] {
+  if (parsed === null || parsed === undefined) return [];
+  if (Array.isArray(parsed)) {
+    if (parsed.length === 0) return [];
+    return parsed.map((item) => {
+      if (item !== null && typeof item === "object" && !Array.isArray(item)) {
+        return flattenRecord(item as Record<string, unknown>);
+      }
+      return { value: item === null || item === undefined ? "" : Array.isArray(item) ? JSON.stringify(item) : item };
+    });
+  }
+  if (typeof parsed === "object") {
+    const obj = parsed as Record<string, unknown>;
+    const entries = Object.entries(obj);
+    // If the top-level object wraps a single array of objects (common API export shape), unwrap it.
+    if (entries.length === 1 && Array.isArray(entries[0][1])) {
+      return normalizeJsonToRecords(entries[0][1]);
+    }
+    const arrayEntries = entries.filter(
+      ([, v]) => Array.isArray(v) && v.length > 0 && v.every((x) => x !== null && typeof x === "object" && !Array.isArray(x))
+    );
+    if (arrayEntries.length === 1 && entries.length <= 3) {
+      return normalizeJsonToRecords(arrayEntries[0][1]);
+    }
+    return [flattenRecord(obj)];
+  }
+  return [{ value: parsed }];
+}
+
+function escapeCsvCell(value: unknown): string {
+  const s = value === null || value === undefined ? "" : String(value);
+  if (/[",\r\n]/.test(s)) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
+}
+
+function recordsToCsv(records: Record<string, unknown>[]): string {
+  if (records.length === 0) return "";
+  const headers: string[] = [];
+  const seen = new Set<string>();
+  for (const row of records) {
+    for (const key of Object.keys(row)) {
+      if (!seen.has(key)) {
+        seen.add(key);
+        headers.push(key);
+      }
+    }
+  }
+  if (headers.length === 0) return "";
+  const lines = [headers.map(escapeCsvCell).join(",")];
+  for (const row of records) {
+    lines.push(headers.map((h) => escapeCsvCell(row[h])).join(","));
+  }
+  return lines.join("\n");
+}
+
+function unwrapXmlToRecords(parsed: unknown): Record<string, unknown>[] {
+  const unwrap = (obj: unknown): Record<string, unknown>[] => {
+    if (Array.isArray(obj)) {
+      return obj.map((x) =>
+        x && typeof x === "object" && !Array.isArray(x)
+          ? flattenRecord(x as Record<string, unknown>)
+          : { value: x === null || x === undefined ? "" : Array.isArray(x) ? JSON.stringify(x) : x }
+      );
+    }
+    if (obj && typeof obj === "object") {
+      const entries = Object.entries(obj as Record<string, unknown>).filter(([k]) => !k.startsWith("?"));
+      for (const [, val] of entries) {
+        if (Array.isArray(val)) return unwrap(val);
+      }
+      if (entries.length === 1 && entries[0][1] && typeof entries[0][1] === "object") {
+        return unwrap(entries[0][1]);
+      }
+      return [flattenRecord(Object.fromEntries(entries))];
+    }
+    return [{ value: obj === null || obj === undefined ? "" : obj }];
+  };
+  return unwrap(parsed);
+}
+
 export function convertStructuredDataString(
   rawText: string,
   sourceFormat: string,
@@ -88,11 +249,10 @@ export function convertStructuredDataString(
   const tgt = targetFormat.toLowerCase();
 
   if (src === "json") {
-    const parsed = JSON.parse(rawText);
-    const records = Array.isArray(parsed) ? parsed : [parsed];
+    const parsed = parseJsonSafely(rawText);
     if (tgt === "csv") {
-      const ws = XLSX.utils.json_to_sheet(records);
-      return { output: XLSX.utils.sheet_to_csv(ws), mime: "text/csv" };
+      const records = normalizeJsonToRecords(parsed);
+      return { output: recordsToCsv(records), mime: "text/csv" };
     }
     if (tgt === "xml") {
       const builder = new XMLBuilder({ ignoreAttributes: false, format: true, indentBy: "  " });
@@ -106,47 +266,13 @@ export function convertStructuredDataString(
 
   if (src === "xml") {
     const parser = new XMLParser({ ignoreAttributes: false, parseAttributeValue: true });
-    const parsed = parser.parse(rawText);
+    const parsed = parser.parse(stripBom(rawText));
     if (tgt === "json") {
       return { output: JSON.stringify(parsed, null, 2), mime: "application/json" };
     }
     if (tgt === "csv") {
-      // Unwrap XML container objects & arrays (handles both single-item and multi-item XML)
-      const unwrapXml = (obj: unknown): Record<string, unknown>[] => {
-        if (Array.isArray(obj)) {
-          return obj.map((x) => (x && typeof x === "object" ? (x as Record<string, unknown>) : { value: x }));
-        }
-        if (obj && typeof obj === "object") {
-          const entries = Object.entries(obj as Record<string, unknown>).filter(([k]) => !k.startsWith("?"));
-          // Prefer nested array properties
-          for (const [, val] of entries) {
-            if (Array.isArray(val)) return unwrapXml(val);
-          }
-          // Unwrap single wrapper object (e.g. <root><item>...</item></root>)
-          if (entries.length === 1 && entries[0][1] && typeof entries[0][1] === "object") {
-            return unwrapXml(entries[0][1]);
-          }
-          // Flatten any remaining nested objects into dot-notation columns
-          const flat: Record<string, unknown> = {};
-          const flatten = (o: Record<string, unknown>, prefix = "") => {
-            for (const [k, v] of Object.entries(o)) {
-              const key = prefix ? `${prefix}.${k}` : k;
-              if (v && typeof v === "object" && !Array.isArray(v)) {
-                flatten(v as Record<string, unknown>, key);
-              } else if (Array.isArray(v)) {
-                flat[key] = JSON.stringify(v);
-              } else {
-                flat[key] = v;
-              }
-            }
-          };
-          flatten(Object.fromEntries(entries));
-          return [flat];
-        }
-        return [{ value: obj }];
-      };
-      const ws = XLSX.utils.json_to_sheet(unwrapXml(parsed));
-      return { output: XLSX.utils.sheet_to_csv(ws), mime: "text/csv" };
+      const records = unwrapXmlToRecords(parsed);
+      return { output: recordsToCsv(records), mime: "text/csv" };
     }
     if (tgt === "txt") {
       return { output: JSON.stringify(parsed, null, 2), mime: "text/plain" };
@@ -154,8 +280,15 @@ export function convertStructuredDataString(
   }
 
   if (src === "csv") {
-    const wb = XLSX.read(rawText, { type: "string" });
+    const wb = XLSX.read(stripBom(rawText), { type: "string" });
     const ws = wb.Sheets[wb.SheetNames[0]];
+    if (!ws) {
+      return tgt === "json"
+        ? { output: "[]", mime: "application/json" }
+        : tgt === "xml"
+          ? { output: `<?xml version="1.0" encoding="UTF-8"?>\n<rows></rows>`, mime: "application/xml" }
+          : { output: "", mime: "text/plain" };
+    }
     if (tgt === "json") {
       return { output: JSON.stringify(XLSX.utils.sheet_to_json(ws, { defval: "" }), null, 2), mime: "application/json" };
     }
@@ -193,6 +326,9 @@ export async function convertDataOrSpreadsheetLocally(
     const b64 = await FileSystem.readAsStringAsync(inputUri, { encoding: FileSystem.EncodingType.Base64 });
     const wb = XLSX.read(b64, { type: "base64" });
     const sheetNames = wb.SheetNames;
+    if (!sheetNames.length || !wb.Sheets[sheetNames[0]]) {
+      throw new Error("XLSX file contains no readable worksheets.");
+    }
     const firstWs = wb.Sheets[sheetNames[0]];
     onProgress?.(60, `Converting ${sheetNames.length} worksheet(s) to ${tgt.toUpperCase()}...`);
     if (tgt === "csv") {
@@ -234,7 +370,10 @@ export async function convertDataOrSpreadsheetLocally(
               return m ? m[1] : h;
             })
             .join("\n<hr style='margin:24px 0;border:none;border-top:1px solid #DDD8CC'/>\n");
-    const finalHtml = htmlSections.length === 1 ? html : htmlSections[0].replace(/<body[^>]*>[\s\S]*?<\/body>/i, `<body>${html}</body>`);
+    const finalHtml =
+      htmlSections.length === 1
+        ? html
+        : htmlSections[0].replace(/<body[^>]*>[\s\S]*?<\/body>/i, () => `<body>${html}</body>`);
     if (tgt === "html") return writeTextOutput(finalHtml, outName, "text/html", "html");
     if (tgt === "pdf") return htmlToPdfFile(finalHtml, outName);
   }
@@ -246,12 +385,17 @@ export async function convertDataOrSpreadsheetLocally(
   if (tgt === "xlsx") {
     let ws: XLSX.WorkSheet;
     if (src === "json") {
-      const parsed = JSON.parse(rawText);
-      const records = Array.isArray(parsed) ? parsed : [parsed];
+      const parsed = parseJsonSafely(rawText);
+      const records = normalizeJsonToRecords(parsed);
+      ws = XLSX.utils.json_to_sheet(records);
+    } else if (src === "xml") {
+      const parser = new XMLParser({ ignoreAttributes: false, parseAttributeValue: true });
+      const parsed = parser.parse(stripBom(rawText));
+      const records = unwrapXmlToRecords(parsed);
       ws = XLSX.utils.json_to_sheet(records);
     } else {
-      const wbIn = XLSX.read(rawText, { type: "string" });
-      ws = wbIn.Sheets[wbIn.SheetNames[0]];
+      const wbIn = XLSX.read(stripBom(rawText), { type: "string" });
+      ws = wbIn.Sheets[wbIn.SheetNames[0]] || XLSX.utils.aoa_to_sheet([]);
     }
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Sheet1");
@@ -273,8 +417,9 @@ export async function convertDataOrSpreadsheetLocally(
   }
 
   if (src === "csv" && (tgt === "html" || tgt === "pdf")) {
-    const wb = XLSX.read(rawText, { type: "string" });
-    const rows = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[0]], { header: 1 });
+    const wb = XLSX.read(stripBom(rawText), { type: "string" });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rows = ws ? XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1 }) : [];
     const html = rowsToStyledHtml(rows, stem);
     if (tgt === "html") return writeTextOutput(html, outName, "text/html", "html");
     return htmlToPdfFile(html, outName);

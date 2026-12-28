@@ -69,13 +69,14 @@ class ConvertXArchiveModule : Module() {
   }
 
   private fun safeTarget(destDir: File, entryName: String): File {
-    if (entryName.startsWith("/") || entryName.startsWith("\\")) {
+    val normalized = entryName.replace('\\', '/')
+    if (normalized.startsWith("/") || Regex("^[A-Za-z]:").containsMatchIn(normalized)) {
       throw CodedException("ERR_SECURITY", "Blocked unsafe absolute path in archive: $entryName", null)
     }
-    if (entryName.split('/', '\\').any { it == ".." }) {
+    if (normalized.split('/').any { it == ".." }) {
       throw CodedException("ERR_SECURITY", "Blocked path traversal entry in archive: $entryName", null)
     }
-    val target = File(destDir, entryName).canonicalFile
+    val target = File(destDir, normalized).canonicalFile
     val root = destDir.canonicalPath
     if (!target.path.startsWith(root + File.separator) && target.path != root) {
       throw CodedException("ERR_SECURITY", "Archive entry escapes extraction directory", null)
@@ -392,6 +393,7 @@ class ConvertXArchiveModule : Module() {
       val reportFile = ensureParent(reportPath)
       val tmpIn = copyUriToTemp(inputUri, sourceFormat.replace(".", "_"))
       val extractDir = File(context.filesDir, "convertx_extracted_${System.currentTimeMillis()}")
+      var succeeded = false
       try {
         sendEvent("onArchiveProgress", bundleOf("progress" to 20.0, "message" to "Safely unpacking ${sourceFormat.uppercase()}..."))
         val lines = extractToDir(tmpIn, sourceFormat, extractDir)
@@ -404,6 +406,7 @@ class ConvertXArchiveModule : Module() {
           lines.forEach { appendLine(it) }
         }
         reportFile.writeText(report, Charsets.UTF_8)
+        succeeded = true
         sendEvent("onArchiveProgress", bundleOf("progress" to 100.0, "message" to "Extracted ${lines.size} items"))
         return@AsyncFunction bundleOf(
           "uri" to Uri.fromFile(reportFile).toString(),
@@ -413,6 +416,9 @@ class ConvertXArchiveModule : Module() {
         )
       } finally {
         tmpIn.delete()
+        if (!succeeded && extractDir.exists()) {
+          extractDir.deleteRecursively()
+        }
       }
     }
   }

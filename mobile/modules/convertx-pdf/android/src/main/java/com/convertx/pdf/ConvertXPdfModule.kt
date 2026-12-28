@@ -150,6 +150,9 @@ class ConvertXPdfModule : Module() {
           "uri" to Uri.fromFile(outFile).toString(),
           "sizeBytes" to outFile.length().toDouble()
         )
+      } catch (e: InterruptedException) {
+        if (outFile.exists()) outFile.delete()
+        throw CodedException("ERR_CANCELLED", "OCR cancelled.", e)
       } finally {
         tmpIn.delete()
       }
@@ -183,9 +186,25 @@ class ConvertXPdfModule : Module() {
 
     AsyncFunction("ocrImage") { inputUri: String, outputPath: String, language: String ->
       val outFile = ensureParent(outputPath)
-      val bmp = context.contentResolver.openInputStream(parseUri(inputUri))?.use { stream ->
-        android.graphics.BitmapFactory.decodeStream(stream)
-      } ?: throw CodedException("ERR_DECODE", "Could not decode image for OCR.", null)
+      val uri = parseUri(inputUri)
+      val bmp = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+        val source = android.graphics.ImageDecoder.createSource(context.contentResolver, uri)
+        android.graphics.ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+          decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+          val maxSide = maxOf(info.size.width, info.size.height)
+          if (maxSide > 4096) {
+            val scale = 4096f / maxSide.toFloat()
+            decoder.setTargetSize(
+              (info.size.width * scale).toInt().coerceAtLeast(1),
+              (info.size.height * scale).toInt().coerceAtLeast(1)
+            )
+          }
+        }
+      } else {
+        context.contentResolver.openInputStream(uri)?.use { stream ->
+          android.graphics.BitmapFactory.decodeStream(stream)
+        } ?: throw CodedException("ERR_DECODE", "Could not decode image for OCR.", null)
+      }
       try {
         sendEvent("onPdfProgress", bundleOf("progress" to 25.0, "message" to "Running offline OCR..."))
         val text = OcrEngine.recognizeBitmap(context, bmp, language.ifBlank { "eng" })
@@ -195,6 +214,9 @@ class ConvertXPdfModule : Module() {
           "uri" to Uri.fromFile(outFile).toString(),
           "sizeBytes" to outFile.length().toDouble()
         )
+      } catch (e: InterruptedException) {
+        if (outFile.exists()) outFile.delete()
+        throw CodedException("ERR_CANCELLED", "OCR cancelled.", e)
       } finally {
         bmp.recycle()
       }
@@ -217,14 +239,17 @@ class ConvertXPdfModule : Module() {
           val idx = pageIndex.coerceIn(0, renderer.pageCount - 1)
           renderer.openPage(idx).use { page ->
             val bitmap = renderPageToBitmap(page, dpi)
-            FileOutputStream(outFile).use { fos ->
-              if (format.lowercase() in listOf("jpg", "jpeg")) {
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 88, fos)
-              } else {
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, fos)
+            try {
+              FileOutputStream(outFile).use { fos ->
+                if (format.lowercase() in listOf("jpg", "jpeg")) {
+                  bitmap.compress(Bitmap.CompressFormat.JPEG, 88, fos)
+                } else {
+                  bitmap.compress(Bitmap.CompressFormat.PNG, 100, fos)
+                }
               }
+            } finally {
+              bitmap.recycle()
             }
-            bitmap.recycle()
           }
         }
       }
@@ -247,12 +272,15 @@ class ConvertXPdfModule : Module() {
               renderer.openPage(i).use { page ->
                 val bitmap = renderPageToBitmap(page, dpi)
                 val baos = ByteArrayOutputStream()
-                if (isJpg) {
-                  bitmap.compress(Bitmap.CompressFormat.JPEG, 86, baos)
-                } else {
-                  bitmap.compress(Bitmap.CompressFormat.PNG, 100, baos)
+                try {
+                  if (isJpg) {
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 86, baos)
+                  } else {
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, baos)
+                  }
+                } finally {
+                  bitmap.recycle()
                 }
-                bitmap.recycle()
                 val entry = ZipEntry("page_${i + 1}.$ext")
                 zos.putNextEntry(entry)
                 zos.write(baos.toByteArray())
@@ -364,16 +392,23 @@ class ConvertXPdfModule : Module() {
               renderer.openPage(i).use { page ->
                 val bmp = renderPageToBitmap(page, dpi)
                 val baos = ByteArrayOutputStream()
-                bmp.compress(Bitmap.CompressFormat.JPEG, jpegQuality, baos)
-                bmp.recycle()
+                try {
+                  bmp.compress(Bitmap.CompressFormat.JPEG, jpegQuality, baos)
+                } finally {
+                  bmp.recycle()
+                }
                 val jpegBytes = baos.toByteArray()
                 val compressedBmp = android.graphics.BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size)
-                val pageInfo = PdfDocument.PageInfo.Builder(page.width, page.height, i + 1).create()
-                val outPage = pdfDoc.startPage(pageInfo)
-                val dst = android.graphics.Rect(0, 0, page.width, page.height)
-                outPage.canvas.drawBitmap(compressedBmp, null, dst, null)
-                pdfDoc.finishPage(outPage)
-                compressedBmp.recycle()
+                  ?: throw CodedException("ERR_COMPRESS", "Failed to re-decode compressed page ${i + 1}.", null)
+                try {
+                  val pageInfo = PdfDocument.PageInfo.Builder(page.width, page.height, i + 1).create()
+                  val outPage = pdfDoc.startPage(pageInfo)
+                  val dst = android.graphics.Rect(0, 0, page.width, page.height)
+                  outPage.canvas.drawBitmap(compressedBmp, null, dst, null)
+                  pdfDoc.finishPage(outPage)
+                } finally {
+                  compressedBmp.recycle()
+                }
               }
               val pct = 10 + ((i + 1).toDouble() / total * 85.0)
               sendEvent("onPdfProgress", bundleOf("progress" to pct, "message" to "Compressed page ${i + 1}/$total"))

@@ -112,6 +112,14 @@ function detectFromHeaderBytes(bytes: Uint8Array, claimedExt: string): { format:
   if (bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) {
     return { format: "mp3", method: "signature" };
   }
+  // AAC ADTS (FF F1 / FF F9: syncword 0xFFF, layer bits 00)
+  if (bytes[0] === 0xff && (bytes[1] & 0xf6) === 0xf0) {
+    return { format: "aac", method: "signature" };
+  }
+  // Raw MP3 without ID3 tag (MPEG frame sync 0xFFE, layer bits != 00)
+  if (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0 && (bytes[1] & 0x06) !== 0x00) {
+    return { format: "mp3", method: "signature" };
+  }
   // Matroska / WebM
   if (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) {
     return { format: claimedExt === "webm" ? "webm" : "mkv", method: "signature" };
@@ -135,7 +143,11 @@ function detectFromHeaderBytes(bytes: Uint8Array, claimedExt: string): { format:
     return { format: "doc", method: "ole2+extension" };
   }
   // ZIP / XLSX / DOCX / PPTX / ODT / EPUB container (PK..)
-  if (bytes[0] === 0x50 && bytes[1] === 0x4b && (bytes[2] === 0x03 || bytes[2] === 0x05)) {
+  if (
+    bytes[0] === 0x50 &&
+    bytes[1] === 0x4b &&
+    ((bytes[2] === 0x03 && bytes[3] === 0x04) || (bytes[2] === 0x05 && bytes[3] === 0x06))
+  ) {
     if (claimedExt === "xlsx") return { format: "xlsx", method: "zip+extension" };
     if (claimedExt === "docx") return { format: "docx", method: "zip+extension" };
     if (claimedExt === "pptx") return { format: "pptx", method: "zip+extension" };
@@ -188,7 +200,7 @@ export async function validateAndRegisterLocalFile(file: PickedLocalFile): Promi
       checkedHeader = true;
       const sig = detectFromHeaderBytes(bytes, claimedExt);
       if (sig) {
-        if (claimedExt && claimedExt !== sig.format && !["zip", "xlsx", "docx", "epub"].includes(sig.format)) {
+        if (claimedExt && claimedExt !== sig.format && !["zip", "xlsx", "docx", "pptx", "odt", "epub"].includes(sig.format)) {
           warning = `Extension (.${claimedExt}) differs from file signature (${sig.format.toUpperCase()}). Using ${sig.format.toUpperCase()}.`;
         }
         detectedFormat = sig.format;

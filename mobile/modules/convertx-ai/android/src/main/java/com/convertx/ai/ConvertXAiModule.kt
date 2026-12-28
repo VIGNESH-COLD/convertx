@@ -197,52 +197,58 @@ class ConvertXAiModule : Module() {
       sendEvent("onAiProgress", bundleOf("progress" to 10.0, "message" to "Loading image..."))
 
       val orig = decodeBitmap(parseUri(inputUri))
-      val origW = orig.width
-      val origH = orig.height
-
-      // Cap working output dimensions to avoid OOM on very large photos
-      val maxOutEdge = 2048f
-      val outScale = if (maxOf(origW, origH) > maxOutEdge) maxOutEdge / maxOf(origW, origH) else 1f
-      val workOrig = if (outScale < 1f) {
-        Bitmap.createScaledBitmap(
-          orig,
-          (origW * outScale).toInt().coerceAtLeast(1),
-          (origH * outScale).toInt().coerceAtLeast(1),
-          true
-        )
-      } else {
-        orig
-      }
-
-      val resized = Bitmap.createScaledBitmap(workOrig, inputSize, inputSize, true)
-      val planeSize = inputSize * inputSize
-      val pixels = IntArray(planeSize)
-      resized.getPixels(pixels, 0, inputSize, 0, 0, inputSize, inputSize)
-      resized.recycle()
-
-      // ImageNet normalization (NCHW: [1, 3, 320, 320])
-      val mean = floatArrayOf(0.485f, 0.456f, 0.406f)
-      val std = floatArrayOf(0.229f, 0.224f, 0.225f)
-      val floatBuf = FloatBuffer.allocate(3 * planeSize)
-      for (c in 0 until 3) {
-        for (i in 0 until planeSize) {
-          val p = pixels[i]
-          val v = when (c) {
-            0 -> Color.red(p)
-            1 -> Color.green(p)
-            else -> Color.blue(p)
-          } / 255f
-          floatBuf.put((v - mean[c]) / std[c])
-        }
-      }
-      floatBuf.rewind()
-
-      sendEvent("onAiProgress", bundleOf("progress" to 35.0, "message" to "Running on-device U2-Netp..."))
-      val inputName = session.inputNames.first()
-      val inputTensor = OnnxTensor.createTensor(env, floatBuf, longArrayOf(1, 3, inputSize.toLong(), inputSize.toLong()))
-
-      val maskSmall = Bitmap.createBitmap(inputSize, inputSize, Bitmap.Config.ARGB_8888)
+      var workOrig: Bitmap = orig
+      var resized: Bitmap? = null
+      var maskSmall: Bitmap? = null
+      var maskScaled: Bitmap? = null
+      var outBitmap: Bitmap? = null
       try {
+        val origW = orig.width
+        val origH = orig.height
+
+        // Cap working output dimensions to avoid OOM on very large photos
+        val maxOutEdge = 2048f
+        val outScale = if (maxOf(origW, origH) > maxOutEdge) maxOutEdge / maxOf(origW, origH) else 1f
+        workOrig = if (outScale < 1f) {
+          Bitmap.createScaledBitmap(
+            orig,
+            (origW * outScale).toInt().coerceAtLeast(1),
+            (origH * outScale).toInt().coerceAtLeast(1),
+            true
+          )
+        } else {
+          orig
+        }
+
+        resized = Bitmap.createScaledBitmap(workOrig, inputSize, inputSize, true)
+        val planeSize = inputSize * inputSize
+        val pixels = IntArray(planeSize)
+        resized.getPixels(pixels, 0, inputSize, 0, 0, inputSize, inputSize)
+        resized.recycle()
+        resized = null
+
+        // ImageNet normalization (NCHW: [1, 3, 320, 320])
+        val mean = floatArrayOf(0.485f, 0.456f, 0.406f)
+        val std = floatArrayOf(0.229f, 0.224f, 0.225f)
+        val floatBuf = FloatBuffer.allocate(3 * planeSize)
+        for (c in 0 until 3) {
+          for (i in 0 until planeSize) {
+            val p = pixels[i]
+            val v = when (c) {
+              0 -> Color.red(p)
+              1 -> Color.green(p)
+              else -> Color.blue(p)
+            } / 255f
+            floatBuf.put((v - mean[c]) / std[c])
+          }
+        }
+        floatBuf.rewind()
+
+        sendEvent("onAiProgress", bundleOf("progress" to 35.0, "message" to "Running on-device U2-Netp..."))
+        val inputName = session.inputNames.first()
+        val inputTensor = OnnxTensor.createTensor(env, floatBuf, longArrayOf(1, 3, inputSize.toLong(), inputSize.toLong()))
+
+        maskSmall = Bitmap.createBitmap(inputSize, inputSize, Bitmap.Config.ARGB_8888)
         inputTensor.use { tensor ->
           session.run(mapOf(inputName to tensor)).use { results ->
             val outTensor = results[0] as OnnxTensor
@@ -269,8 +275,9 @@ class ConvertXAiModule : Module() {
         sendEvent("onAiProgress", bundleOf("progress" to 78.0, "message" to "Applying smooth cutout mask..."))
         val w = workOrig.width
         val h = workOrig.height
-        val maskScaled = Bitmap.createScaledBitmap(maskSmall, w, h, true)
-        val outBitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        maskScaled = Bitmap.createScaledBitmap(maskSmall, w, h, true)
+        val output = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        outBitmap = output
 
         val srcRow = IntArray(w)
         val maskRow = IntArray(w)
@@ -283,14 +290,16 @@ class ConvertXAiModule : Module() {
             val a = Color.alpha(maskRow[x])
             outRow[x] = Color.argb(a, Color.red(p), Color.green(p), Color.blue(p))
           }
-          outBitmap.setPixels(outRow, 0, w, 0, y, w, 1)
+          output.setPixels(outRow, 0, w, 0, y, w, 1)
         }
         maskScaled.recycle()
+        maskScaled = null
 
         FileOutputStream(outFile).use { fos ->
-          outBitmap.compress(Bitmap.CompressFormat.PNG, 100, fos)
+          output.compress(Bitmap.CompressFormat.PNG, 100, fos)
         }
-        outBitmap.recycle()
+        output.recycle()
+        outBitmap = null
 
         sendEvent("onAiProgress", bundleOf("progress" to 100.0, "message" to "Background removed!"))
         return@AsyncFunction bundleOf(
@@ -298,7 +307,10 @@ class ConvertXAiModule : Module() {
           "sizeBytes" to outFile.length().toDouble()
         )
       } finally {
-        maskSmall.recycle()
+        resized?.recycle()
+        maskScaled?.recycle()
+        outBitmap?.recycle()
+        maskSmall?.recycle()
         if (workOrig !== orig) workOrig.recycle()
         orig.recycle()
       }

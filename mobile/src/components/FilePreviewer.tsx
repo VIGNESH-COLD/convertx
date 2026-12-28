@@ -22,19 +22,24 @@ export function FilePreviewer({
 }) {
   const { colors } = useTheme();
   const fmt = (format || "").toLowerCase();
-  const [url, setUrl] = useState<string | null>(localUri || null);
+  const [url, setUrl] = useState<string | null>(localUri || previewPath || null);
   const [textSnippet, setTextSnippet] = useState<string | null>(null);
   const [svgXml, setSvgXml] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [hasImageError, setHasImageError] = useState(false);
 
   useEffect(() => {
     let active = true;
     const candidate = localUri || previewPath || "";
+    setTextSnippet(null);
+    setSvgXml(null);
+    setHasImageError(false);
+    setLoading(false);
+    setUrl(candidate || null);
     if (!candidate) return;
 
     (async () => {
       if (!active) return;
-      setUrl(candidate);
 
       if (fmt === "svg") {
         setLoading(true);
@@ -45,7 +50,7 @@ export function FilePreviewer({
               : await (await fetch(candidate)).text();
           if (active) setSvgXml(content);
         } catch {
-          // ignore
+          // ignore and fall back to placeholder card
         } finally {
           if (active) setLoading(false);
         }
@@ -61,7 +66,7 @@ export function FilePreviewer({
               : await (await fetch(candidate)).text();
           if (active) setTextSnippet(content.slice(0, 1400));
         } catch {
-          // ignore
+          // ignore and fall back to placeholder card
         } finally {
           if (active) setLoading(false);
         }
@@ -87,11 +92,16 @@ export function FilePreviewer({
     );
   }
 
-  if (isPreviewableImage(fmt) && url) {
+  if (isPreviewableImage(fmt) && url && !hasImageError) {
     return (
       <Card padding={0} style={{ overflow: "hidden" }}>
         <View style={{ height, overflow: "hidden", borderRadius: RADIUS.card }}>
-          <Image source={{ uri: url }} style={{ width: "100%", height: "100%" }} resizeMode="contain" />
+          <Image
+            source={{ uri: url }}
+            style={{ width: "100%", height: "100%" }}
+            resizeMode="contain"
+            onError={() => setHasImageError(true)}
+          />
         </View>
       </Card>
     );

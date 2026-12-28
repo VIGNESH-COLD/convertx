@@ -197,6 +197,53 @@ test("XLSX <-> CSV <-> JSON round-trip works offline", () => {
   assert.equal(jsonBack[0].Name, "ConvertX");
 });
 
+test("JSON -> CSV handles nested objects, wrapped arrays, array fields, primitives, BOM, and escaping", () => {
+  const { outputText } = ts.transpileModule(readSource("src/services/localConverters/dataConverter.ts"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  });
+  const exports = {};
+  runInNewContext(outputText, {
+    exports,
+    require: (name) => {
+      if (name === "fast-xml-parser") return { XMLBuilder, XMLParser };
+      if (name === "xlsx") return XLSX;
+      if (name === "react-native") return { Platform: { OS: "android" } };
+      return {};
+    },
+  });
+
+  // 1. Nested object + array of primitives + comma/quote escaping
+  const nested = JSON.stringify([
+    { id: 1, user: { name: "Alice, Jr.", role: "admin" }, tags: ["a", "b"] },
+    { id: 2, user: { name: 'Bob "B"', role: "user" }, tags: [] },
+  ]);
+  const r1 = exports.convertStructuredDataString(nested, "json", "csv").output;
+  assert.equal(
+    r1,
+    'id,user.name,user.role,tags\n1,"Alice, Jr.",admin,a; b\n2,"Bob ""B""",user,'
+  );
+
+  // 2. Wrapped API response object { data: [...] } with UTF-8 BOM
+  const wrapped = '\uFEFF{"data":[{"name":"Apples","qty":3},{"name":"Oranges","qty":5}]}';
+  const r2 = exports.convertStructuredDataString(wrapped, "json", "csv").output;
+  assert.equal(r2, "name,qty\nApples,3\nOranges,5");
+
+  // 3. Array of primitives
+  const prims = JSON.stringify(["apple", "banana"]);
+  const r3 = exports.convertStructuredDataString(prims, "json", "csv").output;
+  assert.equal(r3, "value\napple\nbanana");
+
+  // 4. JSONL / NDJSON
+  const jsonl = '{"name":"A","n":1}\n{"name":"B","n":2}';
+  const r4 = exports.convertStructuredDataString(jsonl, "json", "csv").output;
+  assert.equal(r4, "name,n\nA,1\nB,2");
+
+  // 5. Original offline fixture
+  const fixture = fs.readFileSync(path.join(MOBILE_ROOT, "../tests/fixtures/android-offline/offline-data.json"), "utf8");
+  const r5 = exports.convertStructuredDataString(fixture, "json", "csv").output;
+  assert.equal(r5, "name,quantity\nApples,3\nOranges,5");
+});
+
 test("XML <-> JSON round-trip works offline", () => {
   const builder = new XMLBuilder({ ignoreAttributes: false, format: true });
   const parser = new XMLParser({ ignoreAttributes: false });
@@ -406,3 +453,277 @@ test("RTF, ODT, and PPTX containers generate valid structure offline", async () 
   assert.equal(slideObj["p:sld"]["a:p"]["a:r"]["a:t"], "Offline Slide Title");
 });
 
+test("regression: XML->CSV flattens nested objects, CSV BOM is stripped, empty CSV handled", () => {
+  const { outputText } = ts.transpileModule(readSource("src/services/localConverters/dataConverter.ts"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  });
+  const exports = {};
+  runInNewContext(outputText, {
+    exports,
+    require: (name) => {
+      if (name === "fast-xml-parser") return { XMLBuilder, XMLParser };
+      if (name === "xlsx") return XLSX;
+      if (name === "react-native") return { Platform: { OS: "android" } };
+      return {};
+    },
+  });
+
+  // Nested XML array objects flatten into dot-notation columns
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><root><item><name>Alice</name><meta><role>admin</role></meta></item><item><name>Bob</name><meta><role>user</role></meta></item></root>`;
+  const xmlCsv = exports.convertStructuredDataString(xml, "xml", "csv").output;
+  assert.equal(xmlCsv, "name,meta.role\nAlice,admin\nBob,user");
+
+  // UTF-8 BOM stripped before CSV parsing
+  const bomCsv = "\uFEFFname,qty\nApples,3";
+  const csvJson = JSON.parse(exports.convertStructuredDataString(bomCsv, "csv", "json").output);
+  assert.deepEqual(csvJson, [{ name: "Apples", qty: 3 }]);
+
+  // Empty CSV produces safe outputs
+  assert.equal(exports.convertStructuredDataString("", "csv", "json").output, "[]");
+  assert.equal(exports.convertStructuredDataString("", "csv", "txt").output, "");
+  assert.match(exports.convertStructuredDataString("", "csv", "xml").output, /<rows><\/rows>/);
+
+  // XML with BOM
+  const bomXml = `\uFEFF<?xml version="1.0"?><root><item><k>v</k></item></root>`;
+  const xmlJson = JSON.parse(exports.convertStructuredDataString(bomXml, "xml", "json").output);
+  assert.equal(xmlJson.root.item.k, "v");
+
+  // Ragged CSV rows & $ replacement safety in dataConverter.ts source
+  const dcSrc = readSource("src/services/localConverters/dataConverter.ts");
+  assert.ok(dcSrc.includes("unwrapXmlToRecords"), "XML->XLSX must reuse unwrapXmlToRecords");
+  assert.ok(dcSrc.includes("() => `<body>${html}</body>`"), "XLSX->HTML must use replacer callback to avoid $ corruption");
+  assert.ok(!dcSrc.includes("new TextEncoder("), "dataConverter.ts must not depend on TextEncoder (Hermes-safe)");
+});
+
+test("regression: ooXmlBuilders decodes entities single-pass, strips head/title, preserves PPTX run spaces", async () => {
+  const { outputText } = ts.transpileModule(readSource("src/services/localConverters/ooXmlBuilders.ts"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  });
+  const exports = {};
+  runInNewContext(outputText, {
+    exports,
+    require: (name) => {
+      if (name === "fast-xml-parser") return { XMLParser };
+      if (name === "jszip") return Object.assign(JSZip, { default: JSZip });
+      throw new Error(`Unexpected module ${name}`);
+    },
+  });
+
+  const html = `<html><head><title>SHOULD_NOT_APPEAR</title></head><body><h1>Title</h1><table><tr><td>A</td><td>B</td></tr></table><p>&amp;lt;tag&amp;gt; &#99999999;</p></body></html>`;
+  const paras = exports.htmlToParagraphs(html);
+  const allText = paras.map((p) => p.text).join("\n");
+  assert.equal(allText.includes("SHOULD_NOT_APPEAR"), false, "Must strip <head>/<title>");
+  assert.ok(allText.includes("A | B"), "Table cells must be separated by ' | '");
+  assert.ok(allText.includes("&lt;tag&gt;"), "Must decode HTML entities in a single pass");
+  assert.ok(allText.includes("&#99999999;"), "Out-of-range numeric entity must not throw");
+
+  // PPTX run spacing + relative image path resolution
+  const pptx = new JSZip();
+  pptx.file(
+    "ppt/slides/slide1.xml",
+    `<p:sld><a:p><a:r><a:t>Hello </a:t></a:r><a:r><a:t>World</a:t></a:r></a:p></p:sld>`
+  );
+  pptx.file(
+    "ppt/slides/_rels/slide1.xml.rels",
+    `<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/my%20img.png"/></Relationships>`
+  );
+  pptx.file("ppt/media/my img.png", Buffer.from("89504e470d0a1a0a", "hex"));
+  const b64 = await pptx.generateAsync({ type: "base64" });
+  const slides = await exports.parsePptxBase64(b64);
+  assert.equal(slides.length, 1);
+  assert.equal(slides[0].title, "Hello World", "Adjacent <a:t> run spaces must be preserved");
+  assert.equal(slides[0].images.length, 1, "Percent-encoded relative PPTX image path must resolve");
+});
+
+test("regression: qrGenerator escapes XML attributes in fg/bg", () => {
+  const { outputText } = ts.transpileModule(readSource("src/services/localConverters/qrGenerator.ts"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  });
+  const exports = {};
+  runInNewContext(outputText, {
+    exports,
+    require: (name) => {
+      if (name === "qrcode") return Object.assign(QRCode, { default: QRCode });
+      if (name === "expo-file-system") return {};
+      if (name === "@/services/localStorage") return {};
+      if (name.includes("convertx-media")) return { isMediaModuleAvailable: false, renderSvgNative: () => {} };
+      return {};
+    },
+  });
+
+  const svg = exports.generateQrSvgMarkup("hello", '#000" onclick="alert(1)', "#fff<>");
+  assert.ok(!svg.includes('onclick="alert(1)"'), "fg attribute must be XML-escaped");
+  assert.ok(svg.includes("&quot;"), "Quotes must be escaped in SVG attributes");
+  assert.ok(svg.includes("&lt;&gt;"), "Angle brackets must be escaped in SVG attributes");
+});
+
+test("regression: outputValidator tightens AAC ADTS and strips UTF-8 BOM on text formats", async () => {
+  const { outputText } = ts.transpileModule(readSource("src/services/localConverters/outputValidator.ts"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  });
+  const exports = {};
+  runInNewContext(outputText, {
+    exports,
+    require: (name) => {
+      if (name === "base64-js") return base64;
+      if (name === "fast-xml-parser") return { XMLValidator };
+      if (name === "jszip") return Object.assign(JSZip, { default: JSZip });
+      if (name === "expo-file-system") return { EncodingType: { Base64: "base64" }, getInfoAsync: async () => ({ exists: false }) };
+      if (name === "react-native") return { Platform: { OS: "android" } };
+      throw new Error(`Unexpected module ${name}`);
+    },
+  });
+
+  assert.equal(exports.verifyFormatSignature(Buffer.from([0xff, 0xf1, 0x50, 0x80]), "aac").valid, true);
+  assert.equal(exports.verifyFormatSignature(Buffer.from([0xff, 0xf9, 0x50, 0x80]), "aac").valid, true);
+  assert.equal(exports.verifyFormatSignature(Buffer.from([0xff, 0xf3, 0x50, 0x80]), "aac").valid, false);
+  assert.equal(exports.verifyFormatSignature(Buffer.from([0xff, 0xf7, 0x50, 0x80]), "aac").valid, false);
+
+  for (const [fmt, sample] of [
+    ["json", '\uFEFF{"ok":true}'],
+    ["xml", '\uFEFF<?xml version="1.0"?><root><a/></root>'],
+    ["svg", '\uFEFF<svg xmlns="http://www.w3.org/2000/svg"></svg>'],
+    ["html", "\uFEFF<h1>Hi</h1>"],
+    ["csv", "\uFEFFa,b\n1,2"],
+  ]) {
+    const res = await exports.verifyFormatStructure(Buffer.from(sample, "utf8"), fmt);
+    assert.equal(res.valid, true, `UTF-8 BOM ${fmt} should validate cleanly: ${res.reason}`);
+  }
+});
+
+test("regression: fileValidation detects AAC ADTS, headerless MP3, and rejects bogus ZIP bytes", async () => {
+  let header = Buffer.from([0xff, 0xf1, 0x50, 0x80, 0x00, 0x00, 0x00, 0x00]);
+  const fileSystem = {
+    EncodingType: { Base64: "base64" },
+    getInfoAsync: async () => ({ exists: true, size: header.length }),
+    readAsStringAsync: async () => header.toString("base64"),
+  };
+  const capabilities = {
+    normalizeFormat: (ext) => ext,
+    getLocalFormatInfo: () => ({ category: "audio", mime: "audio/aac" }),
+    getLocalCompatibleTargets: () => ["mp3"],
+  };
+  const { outputText } = ts.transpileModule(readSource("src/core/fileValidation.ts"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  });
+  const exports = {};
+  runInNewContext(outputText, {
+    exports,
+    require: (name) => {
+      if (name === "base64-js") return base64;
+      if (name === "expo-file-system") return fileSystem;
+      if (name === "@/core/capabilities") return capabilities;
+      throw new Error(`Unexpected module ${name}`);
+    },
+  });
+
+  const aacRes = await exports.validateAndRegisterLocalFile({ name: "clip.aac", uri: "file:///clip.aac" });
+  assert.equal(aacRes.detected_format, "aac");
+  assert.equal(aacRes.detection_method, "signature");
+
+  header = Buffer.from([0xff, 0xfb, 0x90, 0x64, 0x00, 0x00, 0x00, 0x00]);
+  const mp3Res = await exports.validateAndRegisterLocalFile({ name: "song.mp3", uri: "file:///song.mp3" });
+  assert.equal(mp3Res.detected_format, "mp3");
+  assert.equal(mp3Res.detection_method, "signature");
+
+  const fvSrc = readSource("src/core/fileValidation.ts");
+  assert.ok(fvSrc.includes('src === "pptx"') || fvSrc.includes('"pptx"'), "pptx should be in ZIP mismatch exclusion");
+  assert.ok(fvSrc.includes('"odt"'), "odt should be in ZIP mismatch exclusion");
+});
+
+test("regression: localJobManager preserves cancel flag, bounds active states, ignores stale DB reads", async () => {
+  let resolveDbRead;
+  const fakeJob = {
+    id: "j1",
+    status: "processing",
+    progress: 10,
+    message: "stale",
+    eta_seconds: null,
+    output_file_id: null,
+    output_filename: null,
+    output_size_bytes: null,
+    error_message: null,
+  };
+  const { outputText } = ts.transpileModule(readSource("src/services/localJobManager.ts"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  });
+  const exports = {};
+  runInNewContext(outputText, {
+    exports,
+    setTimeout: () => 0,
+    require: (name) => {
+      if (name === "@/services/localDb") {
+        return {
+          getLocalJob: (id) =>
+            id === "stale-job"
+              ? new Promise((resolve) => {
+                  resolveDbRead = () => resolve(fakeJob);
+                })
+              : Promise.resolve(null),
+          saveLocalJob: async () => {},
+          addLocalHistory: async () => {},
+        };
+      }
+      if (name === "@/services/localConverters") return { runLocalConversionJob: async () => ({}) };
+      if (name === "@/services/localStorage") return { getFileSizeBytes: async () => 0 };
+      return {};
+    },
+  });
+
+  // Cancel flag must remain true after emitting cancelled
+  await exports.cancelLocalJob("cancel-me");
+  assert.equal(exports.isLocalJobCancelled("cancel-me"), true, "Cancelled job ID must stay marked until TTL");
+
+  // Unsubscribed listener must not receive stale DB read
+  const received = [];
+  const unsub = exports.subscribeLocalJobProgress("stale-job", (u) => received.push(u));
+  unsub();
+  resolveDbRead();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(received.length, 0, "Stale DB lookup must not fire after unsubscribe");
+});
+
+test("regression: documentConverter, officeConverter, archiveConverter, routing, UI & Kotlin fixes", () => {
+  const docSrc = readSource("src/services/localConverters/documentConverter.ts");
+  assert.ok(docSrc.includes("<head[\\s\\S]*?<\\/head>"), "documentConverter must strip <head>");
+  assert.ok(docSrc.includes("0x10ffff"), "documentConverter must bounds-check code points");
+
+  const offSrc = readSource("src/services/localConverters/officeConverter.ts");
+  assert.ok(offSrc.includes("safeDecodeUriComponent"), "officeConverter must guard malformed % sequences");
+  assert.ok(offSrc.includes("numeric: true"), "pdfToPptxLocally must naturally sort slide images");
+  assert.ok(offSrc.includes('typeof globalThis.atob === "function"') || offSrc.includes("atob"), "officeConverter must have Hermes-safe base64 fallback");
+
+  const arcSrc = readSource("src/services/localConverters/archiveConverter.ts");
+  assert.ok(arcSrc.includes('^[a-zA-Z]:'), "archiveConverter must block Windows drive letters");
+  assert.ok(arcSrc.includes('/(^|[\\\\/])\\.\\.([\\\\/]|$)/.test(entry.name)'), "archiveConverter must check .. segments, not substrings");
+
+  const idxSrc = readSource("src/services/localConverters/index.ts");
+  assert.ok(idxSrc.includes('(src === "ico" || src === "avif" || src === "tiff") && tgt === "pdf"'), "avif/tiff->pdf must route via FFmpeg->imagesToPdfLocally");
+  assert.ok(idxSrc.includes('src === "avif" && tgt === "ico"'), "avif->ico must decode via FFmpeg before ICO writer");
+
+  const dbSrc = readSource("src/services/localDb.ts");
+  assert.equal(dbSrc.includes("DELETE FROM local_history RETURNING"), false, "localDb must not use SQLite 3.35+ RETURNING");
+  assert.ok(dbSrc.includes("dbPromise = null"), "localDb must reset dbPromise on init error");
+
+  const storageSrc = readSource("src/services/localStorage.ts");
+  assert.ok(storageSrc.includes("nextStamp"), "localStorage must avoid same-ms URI collisions");
+
+  const convSrc = readSource("app/(tabs)/convert.tsx");
+  assert.ok(convSrc.includes("advancedSettings.gifDuration"), "convert.tsx must wire gifDuration");
+
+  const toolsSrc = readSource("app/(tabs)/tools.tsx");
+  assert.ok(toolsSrc.includes("selectedTool.multiple ?"), "tools.tsx must replace file for single-file tools");
+
+  const ffKt = readSource("modules/convertx-media/android/src/main/java/com/convertx/media/FfmpegEngine.kt");
+  assert.ok(ffKt.includes("coerceAtLeast(2)"), "FfmpegEngine must prevent scale=-2:0");
+  assert.ok(ffKt.includes("trunc(iw/2)*2"), "FfmpegEngine must enforce even dimensions for AVIF");
+
+  const arcKt = readSource("modules/convertx-archive/android/src/main/java/com/convertx/archive/ConvertXArchiveModule.kt");
+  assert.ok(arcKt.includes("^[A-Za-z]:"), "ConvertXArchiveModule must block Windows drive letters");
+
+  const ocrKt = readSource("modules/convertx-pdf/android/src/main/java/com/convertx/pdf/OcrEngine.kt");
+  assert.ok(ocrKt.includes("HARDWARE"), "OcrEngine must handle HARDWARE bitmaps");
+
+  const pdfKt = readSource("modules/convertx-pdf/android/src/main/java/com/convertx/pdf/ConvertXPdfModule.kt");
+  assert.ok(pdfKt.includes("InterruptedException"), "ConvertXPdfModule must catch InterruptedException for cancel");
+});

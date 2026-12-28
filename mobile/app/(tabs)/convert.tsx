@@ -90,8 +90,10 @@ export default function ConvertScreen() {
     if (!primaryFile) return opts;
     if (primaryFile.category === "image") {
       opts.quality = advancedSettings.quality || 80;
-      if (advancedSettings.width) opts.width = Number(advancedSettings.width);
-      if (advancedSettings.height) opts.height = Number(advancedSettings.height);
+      const w = Number(advancedSettings.width);
+      const h = Number(advancedSettings.height);
+      if (Number.isFinite(w) && w > 0) opts.width = Math.round(w);
+      if (Number.isFinite(h) && h > 0) opts.height = Math.round(h);
     } else if (primaryFile.category === "video") {
       opts.resolution = advancedSettings.resolution;
       opts.aspect_ratio = advancedSettings.aspectRatio;
@@ -101,13 +103,13 @@ export default function ConvertScreen() {
       if (Number(advancedSettings.sampleRate) > 0) opts.sample_rate = Number(advancedSettings.sampleRate);
       if (Number(advancedSettings.channels) > 0) opts.channels = Number(advancedSettings.channels);
       if (targetFormat === "gif") {
-        opts.max_duration_sec = 60;
+        opts.max_duration_sec = Number(advancedSettings.gifDuration) || 60;
         const trimStartSec = parseTimecodeToSeconds(advancedSettings.gifTrimStart);
         const trimEndSec = parseTimecodeToSeconds(advancedSettings.gifTrimEnd);
         if (trimStartSec > 0) opts.trim_start_sec = trimStartSec;
         if (trimEndSec > trimStartSec) opts.trim_end_sec = trimEndSec;
         const trimmedW = advancedSettings.gifWidth.trim();
-        opts.max_width = trimmedW === "" ? 400 : Math.max(0, Math.min(10000, Number(trimmedW) || 0));
+        opts.max_width = trimmedW === "" ? 0 : Math.max(0, Math.min(10000, Number(trimmedW) || 0));
         const trimmedLoop = advancedSettings.gifLoopCount.trim();
         opts.loop_count = trimmedLoop === "" ? 0 : Math.max(0, Math.min(10000, Number(trimmedLoop) || 0));
       }

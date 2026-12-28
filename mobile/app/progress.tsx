@@ -31,51 +31,55 @@ export default function ProgressScreen() {
       router.replace("/(tabs)");
       return;
     }
+    setProgress(activeJob.progress ?? 0);
+    setStatus(activeJob.status ?? "queued");
+    setMessage(activeJob.message ?? "Starting conversion...");
+    setEta(activeJob.eta_seconds);
+    setErrorMsg(activeJob.error_message ?? null);
+
     if (activeJob.status === "failed" || activeJob.status === "cancelled") return;
 
+    let active = true;
     const unsubscribe = subscribeLocalJobProgress(activeJob.id, async (update) => {
+      if (!active) return;
       setProgress(update.progress ?? 0);
       setStatus(update.status);
       if (update.message) setMessage(update.message);
       setEta(update.eta_seconds);
 
       if (update.status === "completed") {
+        let nextJob: typeof activeJob = {
+          ...activeJob,
+          status: "completed",
+          progress: 100,
+          output_file_id: update.output_file_id,
+          output_filename: update.output_filename,
+          output_size_bytes: update.output_size_bytes,
+        };
         try {
           const fresh = await getLocalJobStatus(activeJob.id);
-          if (fresh) {
-            setActiveJob(fresh);
-          } else {
-            setActiveJob({
-              ...activeJob,
-              status: "completed",
-              progress: 100,
-              output_file_id: update.output_file_id,
-              output_filename: update.output_filename,
-              output_size_bytes: update.output_size_bytes,
-            });
-          }
+          if (fresh) nextJob = fresh;
         } catch {
-          setActiveJob({
-            ...activeJob,
-            status: "completed",
-            progress: 100,
-            output_file_id: update.output_file_id,
-            output_filename: update.output_filename,
-            output_size_bytes: update.output_size_bytes,
-          });
+          // keep fallback job built from progress update
         }
-        refreshHistory();
+        if (!active) return;
+        setActiveJob(nextJob);
+        void refreshHistory();
         router.replace("/result");
       } else if (update.status === "failed") {
         setErrorMsg(update.error_message || update.message || "Conversion failed.");
-        refreshHistory();
+        void refreshHistory();
       } else if (update.status === "cancelled") {
+        setErrorMsg(null);
         setMessage("Conversion cancelled.");
-        refreshHistory();
+        void refreshHistory();
       }
     });
 
-    return () => unsubscribe();
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, [activeJob?.id]);
 
   const handleCancel = async () => {

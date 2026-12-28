@@ -122,8 +122,12 @@ async function runNodePairTest(src, tgt) {
     return check(output, tgt, (b) => b.toString("utf8").includes("ConvertX"));
   }
   if (src === "xml" && ["json", "csv", "txt"].includes(tgt)) {
-    const { output } = dataConv.convertStructuredDataString(sampleXml, "xml", tgt);
-    return check(output, tgt, (b) => b.toString("utf8").includes("ConvertX"));
+    const nestedXml = `<?xml version="1.0" encoding="UTF-8"?><root><item><Name>ConvertX</Name><Meta><Offline>true</Offline></Meta></item><item><Name>FFmpeg</Name><Meta><Offline>true</Offline></Meta></item></root>`;
+    const { output } = dataConv.convertStructuredDataString(nestedXml, "xml", tgt);
+    return check(output, tgt, (b) => {
+      const s = b.toString("utf8");
+      return tgt === "csv" ? s.includes("Meta.Offline") && s.includes("ConvertX") : s.includes("ConvertX");
+    });
   }
   if (src === "csv" && ["json", "xml", "txt"].includes(tgt)) {
     const { output } = dataConv.convertStructuredDataString(sampleCsv, "csv", tgt);

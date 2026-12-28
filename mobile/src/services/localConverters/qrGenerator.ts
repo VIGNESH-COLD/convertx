@@ -6,6 +6,10 @@ import { LocalConvertResult } from "@/services/localConverters/imageConverter";
 import { uniqueOutputUri } from "@/services/localStorage";
 import { isMediaModuleAvailable, renderSvgNative } from "../../../modules/convertx-media";
 
+function escapeXmlAttr(value: string): string {
+  return String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" }[c] || c));
+}
+
 export function generateQrSvgMarkup(
   content: string,
   fg = "#14201B",
@@ -32,8 +36,8 @@ export function generateQrSvgMarkup(
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${viewSize} ${viewSize}" width="1024" height="1024" shape-rendering="crispEdges">
-  <rect width="${viewSize}" height="${viewSize}" fill="${bg}" />
-  <g fill="${fg}">
+  <rect width="${viewSize}" height="${viewSize}" fill="${escapeXmlAttr(bg)}" />
+  <g fill="${escapeXmlAttr(fg)}">
     ${rects.join("")}
   </g>
 </svg>`;

@@ -39,23 +39,49 @@ const listeners = new Map<string, Set<JobListener>>();
 const cancelledJobs = new Set<string>();
 const activeJobStates = new Map<string, LocalProgressUpdate>();
 
+const MAX_ACTIVE_STATES = 30;
+const CANCEL_TTL_MS = 60_000;
+
+function recordJobState(update: LocalProgressUpdate): void {
+  if (activeJobStates.has(update.job_id)) {
+    activeJobStates.delete(update.job_id);
+  }
+  activeJobStates.set(update.job_id, update);
+  while (activeJobStates.size > MAX_ACTIVE_STATES) {
+    const oldestKey = activeJobStates.keys().next().value;
+    if (oldestKey === undefined) break;
+    activeJobStates.delete(oldestKey);
+  }
+}
+
+function scheduleCancelCleanup(jobId: string): void {
+  setTimeout(() => {
+    cancelledJobs.delete(jobId);
+  }, CANCEL_TTL_MS);
+}
+
 /**
  * Emits a real-time in-process progress update for a local conversion job.
  */
 export function emitLocalJobProgress(update: LocalProgressUpdate): void {
-  activeJobStates.set(update.job_id, update);
+  recordJobState(update);
   const subs = listeners.get(update.job_id);
-  if (!subs) return;
-  for (const listener of Array.from(subs)) {
-    try {
-      listener(update);
-    } catch {
-      // keep notifying other listeners
+  if (subs) {
+    for (const listener of Array.from(subs)) {
+      try {
+        listener(update);
+      } catch {
+        // keep notifying other listeners
+      }
     }
   }
   if (["completed", "failed", "cancelled"].includes(update.status)) {
     listeners.delete(update.job_id);
-    cancelledJobs.delete(update.job_id);
+    if (update.status === "cancelled") {
+      scheduleCancelCleanup(update.job_id);
+    } else {
+      cancelledJobs.delete(update.job_id);
+    }
   }
 }
 
@@ -70,28 +96,34 @@ export function subscribeLocalJobProgress(jobId: string, onUpdate: JobListener):
     listeners.set(jobId, set);
   }
   set.add(onUpdate);
+  let unsubscribed = false;
 
   const cached = activeJobStates.get(jobId);
   if (cached) {
     onUpdate(cached);
   } else {
-    void getLocalJob(jobId).then((job) => {
-      if (!job) return;
-      onUpdate({
-        job_id: job.id,
-        status: job.status,
-        progress: job.progress,
-        message: job.message,
-        eta_seconds: job.eta_seconds,
-        output_file_id: job.output_file_id,
-        output_filename: job.output_filename,
-        output_size_bytes: job.output_size_bytes,
-        error_message: job.error_message,
+    void getLocalJob(jobId)
+      .then((job) => {
+        if (!job || unsubscribed || activeJobStates.has(jobId)) return;
+        onUpdate({
+          job_id: job.id,
+          status: job.status,
+          progress: job.progress,
+          message: job.message,
+          eta_seconds: job.eta_seconds,
+          output_file_id: job.output_file_id,
+          output_filename: job.output_filename,
+          output_size_bytes: job.output_size_bytes,
+          error_message: job.error_message,
+        });
+      })
+      .catch(() => {
+        // ignore lookup failures
       });
-    });
   }
 
   return () => {
+    unsubscribed = true;
     const current = listeners.get(jobId);
     if (!current) return;
     current.delete(onUpdate);

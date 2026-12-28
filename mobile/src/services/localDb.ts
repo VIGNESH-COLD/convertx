@@ -48,7 +48,10 @@ async function getDb(): Promise<SQLite.SQLiteDatabase> {
         );
       `);
       return db;
-    })();
+    })().catch((err) => {
+      dbPromise = null;
+      throw err;
+    });
   }
   return dbPromise;
 }
@@ -132,7 +135,15 @@ export async function saveLocalJob(job: ConversionJob): Promise<void> {
 export async function listLocalHistory(status?: string, q?: string): Promise<ConversionJob[]> {
   if (Platform.OS === "web") {
     const raw = await AsyncStorage.getItem(WEB_HISTORY_KEY);
-    let items: ConversionJob[] = raw ? JSON.parse(raw) : [];
+    let items: ConversionJob[] = [];
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) items = parsed;
+      } catch {
+        items = [];
+      }
+    }
     if (status && status !== "all") items = items.filter((i) => i.status === status);
     if (q && q.trim()) {
       const needle = q.trim().toLowerCase();
@@ -199,15 +210,22 @@ export async function clearLocalHistory(): Promise<(string | null)[]> {
   }
   const db = await getDb();
   const rows = await db.getAllAsync<Pick<HistoryRow, "output_uri">>(
-    "DELETE FROM local_history RETURNING output_uri"
+    "SELECT output_uri FROM local_history"
   );
+  await db.runAsync("DELETE FROM local_history");
   return rows.map((row) => row.output_uri);
 }
 
 export async function listLocalFavorites(): Promise<FavoriteItem[]> {
   if (Platform.OS === "web") {
     const raw = await AsyncStorage.getItem(WEB_FAVORITES_KEY);
-    return raw ? JSON.parse(raw) : [];
+    if (!raw) return [];
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
   }
   const db = await getDb();
   return db.getAllAsync<FavoriteItem>(

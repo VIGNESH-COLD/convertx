@@ -13,16 +13,32 @@ function escapeHtml(s: string): string {
 
 function stripHtmlTags(html: string): string {
   return html
+    .replace(/<head[\s\S]*?<\/head>/gi, "")
+    .replace(/<title[\s\S]*?<\/title>/gi, "")
     .replace(/<style[\s\S]*?<\/style>/gi, "")
     .replace(/<script[\s\S]*?<\/script>/gi, "")
     .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/(p|div|li|h[1-6]|tr)>/gi, "\n")
+    .replace(/<\/(td|th)\s*>\s*<(td|th)[^>]*>/gi, "\t")
+    .replace(/<\/(p|div|li|h[1-6]|tr|blockquote|pre)>/gi, "\n")
     .replace(/<[^>]+>/g, "")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
+    .replace(/&(#x[0-9a-f]+|#\d+|nbsp|amp|lt|gt|quot|apos);/gi, (match, entity: string) => {
+      const lower = entity.toLowerCase();
+      if (lower === "nbsp") return " ";
+      if (lower === "amp") return "&";
+      if (lower === "lt") return "<";
+      if (lower === "gt") return ">";
+      if (lower === "quot") return '"';
+      if (lower === "apos") return "'";
+      if (lower.startsWith("#x")) {
+        const code = parseInt(lower.slice(2), 16);
+        return Number.isFinite(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
+      }
+      if (lower.startsWith("#")) {
+        const code = parseInt(lower.slice(1), 10);
+        return Number.isFinite(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
+      }
+      return match;
+    })
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
