@@ -14,20 +14,24 @@ import { getFormatBadgeLabel } from "@/utils/format";
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
-export function ConvertXMark({ size = 32 }: { size?: number }) {
+export function ConvertXMark({ size = 36 }: { size?: number }) {
+  const { colors } = useTheme();
   return (
-    <Svg width={size} height={size} viewBox="0 0 1024 1024">
-      <Rect width="1024" height="1024" rx="230" fill="#D7120A" />
+    <Svg width={size} height={size} viewBox="0 0 40 40">
+      <Rect width="40" height="40" rx="11" fill={colors.acc} />
       <Path
-        d="M308 192H600L768 360V780Q768 832 716 832H308Q256 832 256 780V244Q256 192 308 192Z"
-        fill="#FFFFFF"
-      />
-      <Path d="M600 192V308Q600 360 652 360H768Z" fill="#FFC4BF" />
-      <Path
-        d="M360 512H656M584 440L656 512L584 584M664 680H368M440 608L368 680L440 752"
+        d="M12.5 16.5H27.5M23.5 12.5L27.5 16.5L23.5 20.5"
         fill="none"
-        stroke="#D7120A"
-        strokeWidth={56}
+        stroke="#FFFFFF"
+        strokeWidth={2.6}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Path
+        d="M27.5 23.5H12.5M16.5 19.5L12.5 23.5L16.5 27.5"
+        fill="none"
+        stroke="#FFFFFF"
+        strokeWidth={2.6}
         strokeLinecap="round"
         strokeLinejoin="round"
       />
@@ -35,16 +39,17 @@ export function ConvertXMark({ size = 32 }: { size?: number }) {
   );
 }
 
-export function ConvertXLogo({ size = 32 }: { size?: number }) {
+export function ConvertXLogo({ size = 36 }: { size?: number }) {
   const { colors } = useTheme();
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 11 }}>
       <ConvertXMark size={size} />
       <Text
         style={{
           fontFamily: FONT.extrabold,
-          fontSize: 28,
-          lineHeight: 34,
+          fontSize: 22,
+          lineHeight: 28,
+          letterSpacing: -0.3,
           color: colors.text,
         }}
       >

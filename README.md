@@ -5,9 +5,9 @@ A modern, **100% offline Android application** (**React Native + Expo + TypeScri
 **No FastAPI backend. No server. No login. No cloud API. No internet connection required.**
 
 ### Direct Android Download (No Computer Required)
-- **Version 1.1.1 (latest):** https://github.com/VIGNESH-COLD/convertx/releases/tag/v1.1.1
-- **Direct APK (`arm64-v8a`, `x86_64`):** https://github.com/VIGNESH-COLD/convertx/releases/download/v1.1.1/convertx.apk
-- **Checksum (SHA-256):** https://github.com/VIGNESH-COLD/convertx/releases/download/v1.1.1/convertx.apk.sha256
+- **Version 1.2.0 (latest):** https://github.com/VIGNESH-COLD/convertx/releases/tag/v1.2.0
+- **Direct APK (`arm64-v8a`, `x86_64`):** https://github.com/VIGNESH-COLD/convertx/releases/download/v1.2.0/convertx.apk
+- **Checksum (SHA-256):** https://github.com/VIGNESH-COLD/convertx/releases/download/v1.2.0/convertx.apk.sha256
 - **Latest Tag Page:** https://github.com/VIGNESH-COLD/convertx/releases/tag/latest
 
 ---

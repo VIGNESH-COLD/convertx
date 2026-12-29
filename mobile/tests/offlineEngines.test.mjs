@@ -303,9 +303,9 @@ test("Design tokens match uploaded ConvertX_redesign-project Light & Dark spec",
   const designTs = fs.readFileSync(path.join(MOBILE_ROOT, "src/theme/design.ts"), "utf8");
   const requiredTokens = [
     // Light
-    "#F8F8F8", "#FFFFFF", "#222222", "#5C5C5C", "#D7120A", "#FDEAE8", "#E1E1E1",
+    "#F3F4F6", "#FFFFFF", "#16171A", "#5B606B", "#D62839", "#FDECEF", "#E5E7EB", "#D8DCE3",
     // Dark
-    "#1B1B1B", "#262626", "#F2F2F2", "#B3B3B3", "#FF6B5E", "#240200", "#3D2422", "#3A3A3A",
+    "#141519", "#1E2026", "#F3F4F6", "#9BA1AE", "#FF5A67", "#1F0609", "#361B1F", "#2C2F38", "#3B3E46",
     // Font weights
     "PlusJakartaSans_400Regular", "PlusJakartaSans_600SemiBold", "PlusJakartaSans_800ExtraBold",
   ];

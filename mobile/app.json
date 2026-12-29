@@ -2,7 +2,7 @@
   "expo": {
     "name": "ConvertX",
     "slug": "convertx",
-    "version": "1.1.1",
+    "version": "1.2.0",
     "orientation": "portrait",
     "scheme": "convertx",
     "userInterfaceStyle": "automatic",
@@ -11,7 +11,7 @@
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#F8F8F8"
+      "backgroundColor": "#F3F4F6"
     },
     "ios": {
       "supportsTablet": true,
@@ -22,11 +22,11 @@
       }
     },
     "android": {
-      "versionCode": 12,
+      "versionCode": 13,
       "package": "com.convertx.app",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#D7120A"
+        "backgroundColor": "#D62839"
       },
       "permissions": [
         "READ_EXTERNAL_STORAGE",

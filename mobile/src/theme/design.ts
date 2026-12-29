@@ -13,6 +13,8 @@ export interface ThemePalette {
   on: string;
   soft: string;
   line: string;
+  fold: string;
+  disabledBg: string;
   bad: string;
   danger: string;
   // Backwards-compatible aliases
@@ -24,40 +26,44 @@ export interface ThemePalette {
 }
 
 export const LIGHT_COLORS: ThemePalette = {
-  bg: "#F8F8F8",
+  bg: "#F3F4F6",
   card: "#FFFFFF",
-  text: "#222222",
-  mute: "#5C5C5C",
-  acc: "#D7120A",
+  text: "#16171A",
+  mute: "#5B606B",
+  acc: "#D62839",
   on: "#FFFFFF",
-  soft: "#FDEAE8",
-  line: "#E1E1E1",
-  bad: "#5C5C5C",
-  danger: "#D7120A",
+  soft: "#FDECEF",
+  line: "#E5E7EB",
+  fold: "#D8DCE3",
+  disabledBg: "#E5E7EB",
+  bad: "#5B606B",
+  danger: "#D62839",
   // aliases
-  muted: "#5C5C5C",
-  primary: "#D7120A",
-  border: "#E1E1E1",
-  divider: "#E1E1E1",
+  muted: "#5B606B",
+  primary: "#D62839",
+  border: "#E5E7EB",
+  divider: "#E5E7EB",
   white: "#FFFFFF",
 };
 
 export const DARK_COLORS: ThemePalette = {
-  bg: "#1B1B1B",
-  card: "#262626",
-  text: "#F2F2F2",
-  mute: "#B3B3B3",
-  acc: "#FF6B5E",
-  on: "#240200",
-  soft: "#3D2422",
-  line: "#3A3A3A",
-  bad: "#B3B3B3",
-  danger: "#FF6B5E",
+  bg: "#141519",
+  card: "#1E2026",
+  text: "#F3F4F6",
+  mute: "#9BA1AE",
+  acc: "#FF5A67",
+  on: "#1F0609",
+  soft: "#361B1F",
+  line: "#2C2F38",
+  fold: "#3B3E46",
+  disabledBg: "#2C2F38",
+  bad: "#9BA1AE",
+  danger: "#FF5A67",
   // aliases
-  muted: "#B3B3B3",
-  primary: "#FF6B5E",
-  border: "#3A3A3A",
-  divider: "#3A3A3A",
+  muted: "#9BA1AE",
+  primary: "#FF5A67",
+  border: "#2C2F38",
+  divider: "#2C2F38",
   white: "#FFFFFF",
 };
 
